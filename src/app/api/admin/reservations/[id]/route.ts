@@ -12,11 +12,13 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     if (!Number.isInteger(id)) return json({ error: "잘못된 예약 번호입니다." }, 400);
     const body = await readJson(req);
     if (body.action === "confirm") {
-      const { token_hash: _omit, ...r } = adminConfirm(id);
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars -- token_hash 제외
+      const { token_hash, ...r } = adminConfirm(id);
       return json(r);
     }
     if (body.action === "cancel") {
-      const { token_hash: _omit, ...r } = adminCancel(id, String(body.reason ?? ""));
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars -- token_hash 제외
+      const { token_hash, ...r } = adminCancel(id, String(body.reason ?? ""));
       return json(r);
     }
     return json({ error: "알 수 없는 동작입니다." }, 400);

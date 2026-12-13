@@ -50,7 +50,6 @@ export default function ReserveClient() {
   const [monthDays, setMonthDays] = useState<Record<string, DaySummary>>({});
   const [date, setDate] = useState<string>("");
   const [day, setDay] = useState<DayAvailability | null>(null);
-  const [dayLoading, setDayLoading] = useState(false);
   const [sel, setSel] = useState<Selection>(null);
 
   const [name, setName] = useState("");
@@ -71,6 +70,7 @@ export default function ReserveClient() {
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 서버에서 데이터를 받아온 뒤(비동기) 상태를 갱신
     loadConfig()
       .then((c) => {
         setMonth(monthOf(c.today));
@@ -85,9 +85,8 @@ export default function ReserveClient() {
     setMonthDays(r.days);
   }, []);
 
-  const loadDay = useCallback(async (d: string, quiet = false) => {
-    if (!quiet) setDayLoading(true);
-    try {
+  const loadDay = useCallback(async (d: string) => {
+    {
       const r = await api<DayAvailability>(`/api/availability?date=${d}`);
       setDay(r);
       // 선택해 둔 시간이 그사이 마감되었으면 선택 해제
@@ -98,20 +97,20 @@ export default function ReserveClient() {
         }
         return cur;
       });
-    } finally {
-      if (!quiet) setDayLoading(false);
     }
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 비동기 조회
     if (month) loadMonth(month).catch(() => undefined);
   }, [month, loadMonth]);
 
   useEffect(() => {
     if (!date) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 비동기 조회
     loadDay(date).catch(() => setError("시간대를 불러오지 못했습니다."));
     // 다른 고객의 신청이 반영되도록 주기적으로 새로고침
-    const t = setInterval(() => loadDay(date, true).catch(() => undefined), 20_000);
+    const t = setInterval(() => loadDay(date).catch(() => undefined), 20_000);
     return () => clearInterval(t);
   }, [date, loadDay]);
 
@@ -405,7 +404,7 @@ export default function ReserveClient() {
                 <i className="l-booked" /> 예약 마감
               </span>
             </div>
-            {dayLoading && !day ? (
+            {!day || day.date !== date ? (
               <p className="muted">불러오는 중…</p>
             ) : day?.closedReason ? (
               <div className="empty">{day.closedReason}</div>

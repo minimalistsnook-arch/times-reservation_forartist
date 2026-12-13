@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { api, ApiError, copyText } from "@/lib/client";
@@ -27,6 +27,8 @@ type View = {
   entryState: "visible" | "locked" | "ended" | "closed" | "not_set";
   entry: { room: string; password: string; guide: string } | null;
 };
+
+const noopSubscribe = () => () => {};
 
 function useCountdown(target: number | null) {
   const [now, setNow] = useState(() => Date.now());
@@ -67,7 +69,11 @@ export default function ReservationView() {
   const [error, setError] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [pageUrl, setPageUrl] = useState("");
+  const pageUrl = useSyncExternalStore(
+    noopSubscribe,
+    () => `${window.location.origin}/r/${token}`,
+    () => "",
+  );
 
   const load = useCallback(async () => {
     try {
@@ -79,9 +85,9 @@ export default function ReservationView() {
   }, [token]);
 
   useEffect(() => {
-    setPageUrl(`${window.location.origin}/r/${token}`);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 비동기 조회
     load();
-  }, [load, token]);
+  }, [load]);
 
   // 진행 중인 예약은 관리자 처리 결과가 반영되도록 주기적으로 새로고침
   useEffect(() => {
@@ -92,6 +98,7 @@ export default function ReservationView() {
 
   const countdown = useCountdown(view?.holdExpiresAt ?? null);
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 입금 기한이 지나면 서버 상태를 다시 조회
     if (countdown && countdown.left === 0) load();
   }, [countdown?.left === 0, load]); // eslint-disable-line react-hooks/exhaustive-deps
 

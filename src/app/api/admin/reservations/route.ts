@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
       .prepare("SELECT status, COUNT(*) AS n FROM reservations GROUP BY status")
       .all() as { status: string; n: number }[];
     // token_hash 는 관리자에게도 보내지 않는다.
-    const reservations = rows.map(({ token_hash: _omit, ...rest }) => rest);
+    const reservations = rows.map(({ token_hash: _omit, ...rest }) => (void _omit, rest));
     return json({ reservations, counts: Object.fromEntries(counts.map((c) => [c.status, c.n])), serverNow: Date.now() });
   } catch (err) {
     return errorResponse(err);

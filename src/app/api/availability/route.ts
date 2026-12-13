@@ -1,4 +1,4 @@
-import type { NextRequest } from "next/server";
+import { connection, type NextRequest } from "next/server";
 import { errorResponse, json } from "@/lib/api";
 import { getDayAvailability, getMonthSummary } from "@/lib/reservations";
 import { isValidDate } from "@/lib/time";
@@ -7,6 +7,7 @@ import { isValidDate } from "@/lib/time";
 // GET /api/availability?month=YYYY-MM    → 달력용 날짜별 상태
 // 다른 고객의 이름·연락처는 응답에 포함되지 않는다.
 export async function GET(req: NextRequest) {
+  await connection(); // 항상 요청 시점의 최신 상태로 응답 (사전 렌더링 안 함)
   try {
     const date = req.nextUrl.searchParams.get("date");
     const month = req.nextUrl.searchParams.get("month");
