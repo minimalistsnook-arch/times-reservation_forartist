@@ -18,7 +18,7 @@ async function setup(hour = 9) {
 }
 let seq = 0;
 const req = (o = {}) => {
-  const r = { date: NEXT, start: 10, end: 12, people: 2, name: "테스트", phone: `010${String(10000000 + seq++)}`, purpose: "합주", ...o };
+  const r = { date: NEXT, start: 10, end: 12, people: 2, name: "테스트", phone: `010${String(10000000 + seq++)}`, purpose: "악기 연습", ...o };
   return { expected: (r.end - r.start) * 5000, ...r };
 };
 const code = c => e => e.code === c;

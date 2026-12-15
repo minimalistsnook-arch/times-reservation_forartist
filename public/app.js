@@ -10,7 +10,7 @@ const PHOTOS = [
 const STATUS = { PENDING_PAYMENT: "입금 대기 (임시 확보)", PAYMENT_REPORTED: "관리자 입금 확인 대기", CONFIRMED: "예약 확정", CANCELLED: "예약 취소", EXPIRED: "입금 기한 만료" };
 const BADGE = { PENDING_PAYMENT: "warn", PAYMENT_REPORTED: "accent", CONFIRMED: "ok", CANCELLED: "bad", EXPIRED: "" };
 const SLOT = { available: "예약 가능", held: "임시 확보 중", booked: "예약 마감", past: "지난 시간", closed: "휴무" };
-const PURPOSES = ["보컬 연습", "악기 연습", "합주", "댄스", "녹음·촬영", "스터디"];
+const PURPOSES = ["보컬 연습", "악기 연습", "댄스", "녹음·촬영", "스터디"];
 
 async function api(path, body) {
   let res, data;
