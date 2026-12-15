@@ -8,7 +8,7 @@ import { mailerOf, sendMail, compose, guideMail } from "../lib/mail.mjs";
 import { createServer } from "../server.mjs";
 import worker from "../worker.mjs";
 import { encrypt, fromB64, toB64, validSubscription } from "../lib/push.mjs";
-import { kstEpoch, kstParts, addDays } from "../public/shared.js";
+import { KAKAO, kstEpoch, kstParts, addDays } from "../public/shared.js";
 
 const DAY = "2027-03-10", NEXT = "2027-03-11";
 const CFG = { ...structuredClone(DEFAULTS), bank: { bankName: "테스트은행", accountNumber: "000-00", accountHolder: "테스트" }, access: { roomNumber: "T1", doorPassword: "0000", usageGuide: "안내" } };
@@ -354,7 +354,7 @@ test("이용 방법의 인사말 다음에 예약 내용이 들어가고, 안내
   await sendMail(mailer, guideMail(r, s, "https://x.example", pic));
   const [, h, edge, text, file] = /^([\s\S]*?boundary="([^"]+)")\r\n\r\n--\2\r\n([\s\S]*?)\r\n--\2\r\n([\s\S]*?)\r\n--\2--/.exec(log.mails[0]), body = parse(text).body, at = x => { const i = body.indexOf(x); assert.ok(i >= 0, x); return i; };
   assert.match(words(h), /From: For Artist 건대점 <room@gmail\.com>/); assert.ok(log.mails[0].split("\r\n").every(l => l.length <= 90));
-  assert.ok(at("안녕하세요, 테스트점") < at("■ 예약 내용") && at("ABC234") < at("■ 위치") && at("정문 1234*") < at("테스트점 드림")); assert.equal(body.match(/안녕하세요/g).length, 1);
+  assert.ok(at("안녕하세요, 테스트점") < at("■ 예약 내용") && at("ABC234") < at("■ 위치") && at("정문 1234*") < at("테스트점 드림") && at("테스트점 드림") < at(`문의사항은 카카오톡(KakaoTalk)으로 남겨주세요. 아이디: ${KAKAO}`)); assert.equal(body.match(/안녕하세요/g).length, 1);
   assert.match(file, /^Content-Type: image\/jpeg/); assert.equal(file.split("\r\n\r\n")[1].replace(/\r\n/g, ""), pic);
 });
 

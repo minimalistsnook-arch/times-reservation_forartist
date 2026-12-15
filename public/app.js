@@ -1,5 +1,5 @@
 // 고객 화면
-import { WD, pad, wdOf, addDays, monthDays, shiftMonth, hl, dko, dtko, won, esc, fmtPhone, validPhone, validEmail } from "./shared.js";
+import { KAKAO, WD, pad, wdOf, addDays, monthDays, shiftMonth, hl, dko, dtko, won, esc, fmtPhone, validPhone, validEmail } from "./shared.js";
 
 const PHOTOS = [
   { src: "/photos/room-01.jpg", alt: "출입문과 창문 쪽에서 본 연습실 전경", caption: "입구 쪽 전경" },
@@ -35,6 +35,8 @@ const bad = e => ({ kind: "bad", text: e.message });
 const siteHeader = () => `<header class="site-header"><div class="container"><a href="/" class="brand"><span class="brand-mark"></span> 연습실</a>
   <nav class="nav"><a href="/#tour">둘러보기</a><a href="/reserve">예약하기</a></nav></div></header>`;
 const footer = () => `<footer class="site-footer"><div class="container">© 연습실 · 예약 후 받은 조회 링크로 언제든 예약 상태를 확인할 수 있어요.${S?.privacyReady ? ` · <a href="/privacy">개인정보 처리방침</a>` : ""}</div></footer>`;
+const askBox = () => `<div class="panel ask-box" id="ask"><h2>문의 안내</h2><p>문의사항은 <b>카카오톡(KakaoTalk)</b>으로 남겨주세요.</p>
+  <div class="linkbox"><span>카카오톡 아이디</span><code>${KAKAO}</code><button class="btn btn-ghost btn-sm" data-copy="${KAKAO}" aria-label="카카오톡 아이디 복사">복사</button></div></div>`;
 const alertBox = m => m ? `<div class="alert ${m.kind}" role="alert">${esc(m.text)}</div>` : "";
 
 // ---------------- 첫 화면
@@ -55,7 +57,8 @@ function vHome() {
   <section class="section" style="padding-top:0"><div class="container"><h2>예약은 이렇게 진행돼요</h2><p class="sub">신청하면 시간이 바로 임시 확보되고, 입금 확인 후 확정돼요.</p>
     <ol class="steps"><li><b>날짜·시간 선택</b>달력에서 날짜를 누르고 이용할 시간을 고르세요.</li><li><b>계좌이체</b>안내된 계좌로 입금 기한(${S.depositDeadlineMinutes}분) 안에 입금해주세요.</li>
     <li><b>입금했어요</b>버튼을 누르면 관리자가 입금을 확인해요.</li><li><b>예약 확정</b>조회 링크에서 방 번호와 출입 방법을 확인하세요.</li></ol>
-    <div style="margin-top:24px"><a class="btn btn-primary" href="/reserve">예약하기</a></div></div></section>` + footer();
+    <div style="margin-top:24px"><a class="btn btn-primary" href="/reserve">예약하기</a></div></div></section>
+  <section class="section" style="padding-top:0"><div class="container">${askBox()}</div></section>` + footer();
 }
 
 // ---------------- 예약하기
@@ -138,7 +141,7 @@ function vReserve() {
   const selText = sel && st.date ? `${dko(st.date)} ${hl(sel.start)}~${hl(sel.end)}` : null;
   const body = !S.ready ? `<div class="panel">아직 예약을 받을 준비 중이에요. 조금만 기다려주세요.</div>`
     : st.step === "pick" ? vPick(selText, hours, amount) : st.step === "info" ? vInfo(selText, hours, amount) : vReview(hours, amount);
-  return siteHeader() + `<div class="narrow"><div class="page-title"><h1>예약하기</h1><p>날짜를 누르면 아래에 그날의 시간대가 나와요. 모든 시간은 한국 시간 기준이에요.</p></div>${alertBox(st.msg)}${body}</div>` + footer();
+  return siteHeader() + `<div class="narrow"><div class="page-title"><h1>예약하기</h1><p>날짜를 누르면 아래에 그날의 시간대가 나와요. 모든 시간은 한국 시간 기준이에요.</p></div>${alertBox(st.msg)}${body}${askBox()}</div>` + footer();
 }
 
 // ---------------- 내 예약 조회
@@ -151,7 +154,7 @@ async function loadMy() {
 }
 function vMy() {
   const v = st.my;
-  if (st.myErr) return siteHeader() + `<div class="narrow"><div class="status-hero"><h1>${esc(st.myErr.message)}</h1><p>조회 링크 주소를 다시 확인해주세요.</p></div></div>` + footer();
+  if (st.myErr) return siteHeader() + `<div class="narrow"><div class="status-hero"><h1>${esc(st.myErr.message)}</h1><p>조회 링크 주소를 다시 확인해주세요.</p></div>${askBox()}</div>` + footer();
   if (!v) return siteHeader() + `<div class="narrow"><div class="status-hero"><p>예약을 불러오는 중이에요…</p></div></div>`;
   const stage = { PENDING_PAYMENT: 1, PAYMENT_REPORTED: 2, CONFIRMED: 4 }[v.status] ?? -1;
   const head = { PENDING_PAYMENT: "입금을 기다리고 있어요", PAYMENT_REPORTED: "관리자가 입금을 확인하고 있어요", CONFIRMED: v.ended ? "이용이 끝난 예약이에요" : "예약이 확정되었어요", EXPIRED: "입금 기한이 지나 예약이 만료되었어요", CANCELLED: "예약이 취소되었어요" }[v.status];
@@ -176,7 +179,7 @@ function vMy() {
       <dt>인원</dt><dd>${v.people}명</dd><dt>예약자</dt><dd>${esc(v.name)} · ${fmtPhone(v.phone)}</dd>${v.email ? `<dt>이메일</dt><dd style="overflow-wrap:anywhere">${esc(v.email)}${v.mailState === "SENT" ? ` <span class="muted">· 안내 메일 보냄</span>` : ""}</dd>` : ""}<dt>사용 목적</dt><dd>${esc(v.purpose)}</dd>
       <dt>결제</dt><dd>계좌이체 · ${won(v.amount)}</dd><dt>신청 시각</dt><dd>${dtko(v.createdAt)}</dd></dl></div>
     <div class="panel"><h2>내 예약 조회 링크</h2><p class="muted" style="margin-top:0">이 링크를 아는 사람은 예약 정보를 볼 수 있으니 다른 사람과 공유하지 마세요.</p>
-      <div class="linkbox"><code>${esc(location.href)}</code><button class="btn btn-ghost btn-sm" data-copy="${esc(location.href)}">복사</button></div></div></div>` + footer();
+      <div class="linkbox"><code>${esc(location.href)}</code><button class="btn btn-ghost btn-sm" data-copy="${esc(location.href)}">복사</button></div></div>${askBox()}</div>` + footer();
 }
 
 // ---------------- 개인정보 처리방침

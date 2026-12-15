@@ -1,5 +1,7 @@
 // 서버와 브라우저가 함께 쓰는 시간·표시 도우미. 모든 시간은 한국 시간(UTC+9) 고정.
 const KST = 9 * 3600e3;
+/** 손님 문의용 카카오톡 아이디 */
+export const KAKAO = "dleodlf3";
 export const WD = ["일", "월", "화", "수", "목", "금", "토"];
 export const pad = n => String(n).padStart(2, "0");
 

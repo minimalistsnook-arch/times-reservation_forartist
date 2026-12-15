@@ -8,5 +8,9 @@
 .mail-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; overflow-wrap: anywhere; }
 .guide-img { display: block; width: 100%; height: auto; margin-top: 14px; border-radius: 10px; }
 .linkbox code { user-select: all; }
+.sticky-bar + .ask-box { margin-top: 14px; }
+.ask-box p { margin: 0 0 12px; }
+.ask-box .linkbox span { color: var(--ink-3); white-space: nowrap; }
+.ask-box .linkbox code { font-size: 15px; font-weight: 700; color: var(--ink); }
 @media (max-width: 420px) { .admin-header .container { width: calc(100% - 16px); } .admin-header a, .admin-header button { padding: 8px 7px; font-size: 13px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
