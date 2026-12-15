@@ -132,8 +132,27 @@ async function loadList() {
 }
 
 // ---------------- 설정
+/** 사진을 메일에 넣기 좋은 크기의 JPG로 줄인다 */
+async function shrink(file) {
+  const pic = await createImageBitmap(file).catch(() => { throw new Error("사진 파일을 열 수 없어요. JPG나 PNG 사진으로 다시 해주세요."); });
+  for (const [side, quality] of [[1600, .85], [1600, .7], [1280, .7], [1000, .6]]) {
+    const k = Math.min(1, side / Math.max(pic.width, pic.height)), c = Object.assign(document.createElement("canvas"), { width: Math.round(pic.width * k), height: Math.round(pic.height * k) }), x = c.getContext("2d");
+    x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(pic, 0, 0, c.width, c.height);
+    const data = c.toDataURL("image/jpeg", quality).split(",")[1];
+    if (data.length <= 600_000) return data;
+  }
+  throw new Error("사진이 너무 커요. 더 작은 사진으로 해주세요.");
+}
+const imagePanel = () => `<div class="panel" id="image-panel"><h2>이용 안내 사진 <span class="badge">확정된 고객에게만 표시</span></h2><p class="muted" style="margin-top:0">확정된 예약의 조회 화면과 확정 메일에 함께 들어가요. 고르면 바로 저장돼요.</p>
+  ${st.image ? `<img class="guide-img" src="data:image/jpeg;base64,${st.image}" alt="현재 이용 안내 사진" style="margin:0 0 12px">` : ""}<div class="push-bar"><label class="btn btn-ghost" style="cursor:pointer">${st.image ? "사진 바꾸기" : "사진 고르기"}<input type="file" id="s-image" accept="image/*" style="position:absolute;width:1px;height:1px;opacity:0"></label>${st.image ? `<button type="button" class="btn btn-bad" data-act="imagedel">사진 지우기</button>` : ""}</div></div>`;
+async function saveImage(get) {
+  let kind = "ok", text;
+  try { const data = await get(); await api("image", { data }); st.image = data; text = data ? "사진을 저장했어요." : "사진을 지웠어요."; } catch (e) { if (e.code === "LOGIN") return; kind = "bad"; text = e.message; }
+  const box = document.getElementById("image-panel"); if (!box) return;
+  box.outerHTML = imagePanel(); document.getElementById("image-panel").insertAdjacentHTML("beforeend", `<div class="alert ${kind}" role="alert" style="margin:12px 0 0">${esc(text)}</div>`);
+}
 const mailPanel = () => `<div class="panel"><h2>확정 안내 메일 ${st.mailFrom ? `<span class="badge ok">켜짐</span>` : ""}</h2><p class="muted" style="margin-top:0">${st.mailFrom
-  ? `예약을 확정하면 이메일을 적은 손님에게 방 번호와 이용 방법, 예약 조회 링크를 자동으로 보내요. 출입 비밀번호는 링크에서만 보여요.<br>보내는 주소: ${esc(st.mailFrom)}`
+  ? `예약을 확정하면 이메일을 적은 손님에게 예약 내용과 함께 ‘이용 방법’에 적은 글과 안내 사진을 그대로 보내요.<br>보내는 주소: ${esc(st.mailFrom)}`
   : "아직 꺼져 있어요. Cloudflare의 Variables and Secrets에 GMAIL_USER(지메일 주소)와 GMAIL_APP_PASSWORD(앱 비밀번호)를 넣으면 켜지고, 예약 화면에 이메일 칸이 생겨요."}</p>${st.mailFrom ? `<button type="button" class="btn btn-ghost" data-act="mailtest">나에게 시험 메일 보내기</button>` : ""}</div>`;
 const dateTags = () => st.dates.map(d => `<span>${dko(d)}<button type="button" data-deldate="${d}" aria-label="${d} 삭제">×</button></span>`).join("") || `<span class="muted" style="background:none;color:var(--ink-3);padding:0">없음</span>`;
 function vSettings() {
@@ -156,12 +175,12 @@ function vSettings() {
       <p class="muted" style="margin:0">세 칸을 모두 채워야 예약을 받을 수 있어요. 예약을 신청한 고객에게만 보여요.</p></div>
     <div class="panel"><h2>출입 안내 <span class="badge">확정된 고객에게만 표시</span></h2><div class="row2">${txt("s-rn", "방 번호", S.access.roomNumber)}
       <div class="field"><label for="s-dp">출입 비밀번호</label><div style="display:flex;gap:6px"><input id="s-dp" class="input" type="password" maxlength="60" autocomplete="off" value="${esc(S.access.doorPassword)}"><button type="button" class="btn btn-ghost" data-act="showpw">보기</button></div></div></div>
-      <div class="field"><label for="s-ug">이용 방법</label><textarea id="s-ug" class="textarea" rows="5" maxlength="2000">${esc(S.access.usageGuide)}</textarea></div></div>
+      <div class="field"><label for="s-ug">이용 방법</label><textarea id="s-ug" class="textarea" rows="12" maxlength="2000">${esc(S.access.usageGuide)}</textarea></div></div>
     <div class="panel"><h2>개인정보 안내</h2><div class="row2">${txt("s-po", "운영자 이름 (상호)", S.privacy.operator)}${txt("s-pf", "개인정보 담당자", S.privacy.officer)}
       ${txt("s-pc", "문의 연락처", S.privacy.contact)}<div class="field"><label for="s-pr">이름·연락처 보관 기간 (이용일부터)</label><select id="s-pr" class="select">${[[0, "자동으로 지우지 않음"], [90, "3개월 (90일)"], [180, "6개월 (180일)"], [365, "1년"], [1825, "5년"]].map(([v, l]) => `<option value="${v}" ${v === S.privacy.retentionDays ? "selected" : ""}>${l}</option>`).join("")}</select></div></div>
       <p class="muted" style="margin:0">세 칸을 채우면 사이트 아래에 ‘개인정보 처리방침’이 공개돼요. 기간이 지난 이름·연락처·사용 목적은 자동으로 지워지고 되돌릴 수 없어요. 날짜와 금액은 남아요.</p></div>
     <div style="display:flex;justify-content:flex-end;margin-bottom:24px"><button class="btn btn-dark">설정 저장</button></div></form>
-    ${pushPanel()}${mailPanel()}
+    ${imagePanel()}${pushPanel()}${mailPanel()}
     <div class="panel"><h2>예약 내려받기</h2><p class="muted" style="margin-top:0">모든 예약을 엑셀에서 열 수 있는 파일(CSV)로 저장해요. 손님 연락처가 들어 있으니 안전한 곳에 보관하세요.</p><button type="button" class="btn btn-ghost" data-act="export">예약 파일 받기</button></div>
     <form class="panel" id="password"><h2>관리자 비밀번호 바꾸기</h2><div class="row2"><div class="field"><label for="p-cur">현재 비밀번호</label><input id="p-cur" class="input" type="password" autocomplete="current-password" required></div>
       <div class="field"><label for="p-new">새 비밀번호 (6자 이상)</label><input id="p-new" class="input" type="password" autocomplete="new-password" minlength="6" required></div></div><button class="btn btn-ghost">비밀번호 바꾸기</button></form></div></div>`;
@@ -170,7 +189,7 @@ function vSettings() {
 // ---------------- 동작
 const render = () => { app.innerHTML = { login: vLogin, list: vList, settings: vSettings }[st.view](); };
 async function open(view) {
-  if (view === "settings") { [st.settings, { from: st.mailFrom }] = await Promise.all([api("settings"), api("mail")]); st.dates = [...st.settings.closedDates]; }
+  if (view === "settings") { [st.settings, { from: st.mailFrom }, { data: st.image }] = await Promise.all([api("settings"), api("mail"), api("image")]); st.dates = [...st.settings.closedDates]; }
   else { st.mode = {}; await loadList(); }
   st.view = view; render(); window.scrollTo(0, 0);
 }
@@ -204,6 +223,7 @@ document.addEventListener("click", guard(async e => {
     } finally { t.disabled = false; }
     return;
   }
+  if (d.act === "imagedel") { t.disabled = true; return saveImage(async () => null); }
   if (d.act === "mailtest") {
     const box = t.closest(".panel"), note = (kind, text) => { box.querySelector(".alert")?.remove(); box.insertAdjacentHTML("beforeend", `<div class="alert ${kind}" role="alert" style="margin:12px 0 0">${esc(text)}</div>`); };
     t.disabled = true;
@@ -227,7 +247,7 @@ document.addEventListener("click", guard(async e => {
   if (d.act === "readall") return change(() => api("read", {}));
   if (d.act === "logout") { await api("logout", {}); st.view = "login"; st.data = st.settings = st.msg = null; render(); }
 }));
-document.addEventListener("change", e => { const t = e.target; if (t.dataset.wd) t.parentElement.classList.toggle("on", t.checked); });
+document.addEventListener("change", e => { const t = e.target; if (t.id === "s-image" && t.files[0]) { const f = t.files[0]; t.disabled = true; saveImage(() => shrink(f)); } if (t.dataset.wd) t.parentElement.classList.toggle("on", t.checked); });
 let timer;
 document.addEventListener("input", e => {
   if (e.target.id !== "q") return;

@@ -23,6 +23,8 @@ DELETE FROM meta WHERE key = 'admin';
 
 **확정 안내 메일:** Worker의 **Settings > Variables and Secrets**에 `GMAIL_USER`(지메일 주소)와 `GMAIL_APP_PASSWORD`(앱 비밀번호 16자리)를 **Secret**으로 넣으면 켜집니다. 둘 중 하나라도 지우면 꺼지고 예약 화면의 이메일 칸도 사라집니다.
 
+**이용 안내 글과 사진:** 관리자 화면의 **설정**에서 바꿉니다. 출입 비밀번호가 들어 있으므로 D1에만 저장하고, 이 저장소(공개)에는 절대 올리지 않습니다.
+
 ## 내 PC에서 켜기
 `시작하기.bat`을 더블클릭합니다. 깃허브에서 새로 받은 폴더라면 먼저 [Node.js](https://nodejs.org) 24 이상을 설치해야 합니다.
 

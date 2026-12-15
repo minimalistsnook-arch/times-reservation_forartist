@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { openD1 } from "../lib/d1-node.mjs";
 import { createStore, DEFAULTS } from "../lib/store.mjs";
 import { SECURITY, handleApi } from "../lib/api.mjs";
-import { mailerOf, sendMail, compose } from "../lib/mail.mjs";
+import { mailerOf, sendMail, compose, guideMail } from "../lib/mail.mjs";
 import { createServer } from "../server.mjs";
 import worker from "../worker.mjs";
 import { encrypt, fromB64, toB64, validSubscription } from "../lib/push.mjs";
@@ -321,6 +321,35 @@ test("한글 제목이 길어도 메일 형식을 지키고 줄바꿈으로 헤�
   assert.doesNotMatch(m.raw, /^Bcc/m); assert.equal(m.body, "안녕\r\n.\r\n끝");
 });
 
+test("이용 방법의 인사말 다음에 예약 내용이 들어가고, 안내 사진이 첨부된다", async () => {
+  const pic = "/9j/" + "QUJD".repeat(300), { log, mailer } = fakeGmail();
+  const r = { email: "a@b.co", name: "손님", code: "ABC234", date: NEXT, start: 10, end: 12, people: 2, amount: 10000, token: "t".repeat(32) };
+  const s = { ...CFG, access: { ...CFG.access, usageGuide: "안녕하세요, 테스트점입니다.\n감사합니다.\n\n■ 위치\n지하 1층\n■ 비밀번호\n정문 1234*\n테스트점 드림" } };
+  await sendMail(mailer, guideMail(r, s, "https://x.example", pic));
+  const [, h, edge, text, file] = /^([\s\S]*?boundary="([^"]+)")\r\n\r\n--\2\r\n([\s\S]*?)\r\n--\2\r\n([\s\S]*?)\r\n--\2--/.exec(log.mails[0]), body = parse(text).body, at = x => { const i = body.indexOf(x); assert.ok(i >= 0, x); return i; };
+  assert.match(words(h), /From: For Artist 건대점 <room@gmail\.com>/); assert.ok(log.mails[0].split("\r\n").every(l => l.length <= 90));
+  assert.ok(at("안녕하세요, 테스트점") < at("■ 예약 내용") && at("ABC234") < at("■ 위치") && at("정문 1234*") < at("테스트점 드림")); assert.equal(body.match(/안녕하세요/g).length, 1);
+  assert.match(file, /^Content-Type: image\/jpeg/); assert.equal(file.split("\r\n\r\n")[1].replace(/\r\n/g, ""), pic);
+});
+
+test("안내 사진은 관리자와 확정된 손님만 볼 수 있다", async t => {
+  for (const make of Object.values(targets)) {
+    const { s, base, send } = await make(t); await s.init(); await s.saveSettings(CFG); let cookie = "";
+    const call = async (path, body) => { const r = await send(path, { headers: { "Content-Type": "application/json", Cookie: cookie }, ...(body && { method: "POST", body: JSON.stringify(body) }) }, "10.0.0.1"); cookie = r.headers.get("set-cookie")?.split(";")[0] ?? cookie; return { status: r.status, body: await r.json() }; };
+    const pic = "/9j/" + "QUJD".repeat(100_000);
+    assert.equal((await call("/api/admin/image", { data: pic })).status, 401); assert.equal((await call("/api/admin/image")).status, 401);
+    const { token } = (await call("/api/reservations", req({ date: TOMORROW }))).body;
+    await call("/api/admin/setup", { code: CODE, salt: SALT, key: KEY });
+    assert.equal((await call("/api/admin/image", { data: pic })).status, 200, base); assert.equal((await call("/api/admin/image")).body.data, pic);
+    for (const data of ["PHN2Zz4=", "/9j/<script>", 5, pic + "A".repeat(220_000)]) assert.equal((await call("/api/admin/image", { data })).status, 400);
+    assert.equal((await call("/api/admin/image", { data: "A".repeat(700_000) })).status, 413);
+    assert.equal((await call(`/api/reservations/${token}/image`)).status, 404, "확정 전"); const id = await idOf(s);
+    await call(`/api/admin/reservations/${id}/confirm`, {}); assert.equal((await call(`/api/reservations/${token}/image`)).body.data, pic); assert.equal((await call(`/api/reservations/${token}`)).body.access.image, true);
+    await call(`/api/admin/reservations/${id}/cancel`, {}); assert.equal((await call(`/api/reservations/${token}/image`)).status, 404, "취소 후");
+    await call("/api/admin/image", { data: null }); assert.equal((await call("/api/admin/image")).body.data, null);
+  }
+});
+
 test("확정하면 이메일을 적은 손님에게만 안내가 가고, 실패해도 예약은 확정된다", async () => {
   const s = createStore(openD1(":memory:")); await s.init(); await s.saveSettings({ ...CFG, access: { roomNumber: "B1", doorPassword: "SECRET77", usageGuide: "불을 꺼주세요" } });
   let gmail = fakeGmail(), cookie = "";
@@ -371,7 +400,7 @@ test("보관 기간이 지나면 이메일도 지운다", async () => {
 
 test("이미 쓰던 DB(구조 1)도 예약을 그대로 두고 새 구조로 바뀐다", async () => {
   const { s, db } = await setup(); await s.create(req());
-  db.raw.exec("DROP TABLE devices; DROP TABLE mails; UPDATE meta SET value = '1' WHERE key = 'schema'"); const salt = db.raw.prepare("SELECT value v FROM meta WHERE key = 'ipSalt'").get().v;
+  db.raw.exec("DROP TABLE devices; DROP TABLE mails; DROP TABLE files; UPDATE meta SET value = '1' WHERE key = 'schema'"); const salt = db.raw.prepare("SELECT value v FROM meta WHERE key = 'ipSalt'").get().v;
   const s2 = createStore(db, { now: () => kstEpoch(DAY, 9) }); await s2.init();
   assert.equal((await s2.devices()).length, 0); assert.equal((await all(s2)).length, 1); assert.equal((await s2.settings()).bank.bankName, "테스트은행");
   assert.equal(db.raw.prepare("SELECT value v FROM meta WHERE key = 'ipSalt'").get().v, salt);

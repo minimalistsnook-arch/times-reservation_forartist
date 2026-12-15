@@ -143,9 +143,11 @@ function vReserve() {
 
 // ---------------- 내 예약 조회
 async function loadMy() {
-  const t = token();
+  const t = token(), wasOpen = st.my?.access?.image;
   try { const v = await api(`/api/reservations/${t}`); if (t === token()) { st.my = v; st.myErr = null; st.offset = v.now - Date.now(); } }
   catch (e) { if (!st.my || e.code === "NOT_FOUND") st.myErr = e; }
+  if (!st.my?.access?.image) st.pic = null;
+  else if (!st.pic || !wasOpen) api(`/api/reservations/${t}/image`).then(r => { if (t === token() && r.data) { st.pic = r.data; render(); } }).catch(() => {});
 }
 function vMy() {
   const v = st.my;
@@ -162,7 +164,7 @@ function vMy() {
     <div style="margin-top:14px">${st.confirming ? `<div style="display:flex;gap:8px"><button class="btn btn-ghost" data-act="noconfirm">아직이요</button><button class="btn btn-primary" style="flex:1" data-act="report">네, 입금을 마쳤어요</button></div>` : `<button class="btn btn-primary btn-block" data-act="askreport">입금했어요</button>`}</div></div>`;
   if (v.status === "PAYMENT_REPORTED") main = `<div class="panel"><h2>입금 확인 대기 중</h2><p style="margin:0">‘입금했어요’를 눌러주셔서 시간은 계속 확보되어 있어요. 관리자가 입금을 확인하면 예약이 확정되고, 이 페이지에서 방 번호와 출입 방법을 확인할 수 있어요.</p></div>`;
   if (v.access) main = `<div class="access-box" style="margin-bottom:14px"><div class="k">방 번호</div><div style="font-size:22px;font-weight:700;margin-bottom:12px">${esc(v.access.roomNumber) || "관리자에게 문의해주세요"}</div>
-    <div class="k">출입 비밀번호</div><div class="pw">${esc(v.access.doorPassword) || "-"}</div>${v.access.usageGuide ? `<div class="k" style="margin-top:14px">이용 방법</div><pre>${esc(v.access.usageGuide)}</pre>` : ""}</div>`;
+    <div class="k">출입 비밀번호</div><div class="pw">${esc(v.access.doorPassword) || "-"}</div>${v.access.usageGuide ? `<div class="k" style="margin-top:14px">이용 방법</div><pre>${esc(v.access.usageGuide)}</pre>` : ""}${st.pic ? `<a href="data:image/jpeg;base64,${st.pic}" download="이용안내.jpg" aria-label="이용 안내 사진 저장"><img class="guide-img" src="data:image/jpeg;base64,${st.pic}" alt="연습실 위치와 이용 방법 안내 사진"></a><div class="k" style="margin-top:6px">사진을 누르면 저장돼요.</div>` : ""}</div>`;
   if (v.status === "CANCELLED" && v.cancelReason) main = `<div class="alert bad">취소 사유: ${esc(v.cancelReason)}</div>`;
   if (["CANCELLED", "EXPIRED"].includes(v.status)) main += `<a class="btn btn-primary btn-block" style="margin-bottom:14px" href="/reserve">다시 예약하기</a>`;
   return siteHeader() + `<div class="narrow">${st.isNew ? `<div class="alert ok" style="margin-top:20px">신청이 접수되어 시간이 임시 확보되었어요. <b>이 페이지 주소가 내 예약 조회 링크</b>예요. 꼭 저장해두세요.</div>` : ""}
