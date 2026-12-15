@@ -43,7 +43,7 @@ const header = () => `<header class="admin-header"><div class="container"><stron
 // ---------------- 로그인 · 최초 설정
 const vLogin = () => `<div class="login"><form class="panel" id="${st.needsSetup ? "setup" : "login"}"><h2>${st.needsSetup ? "관리자 비밀번호 정하기" : "연습실 관리자"}</h2>${alertBox()}
   ${st.needsSetup ? `<div class="field"><label for="code">설정 코드</label><input id="code" class="input" autocomplete="off" required value="${esc(new URLSearchParams(location.hash.slice(1)).get("setup") ?? "")}"><p class="muted">Cloudflare에 넣은 SETUP_CODE 값이에요. PC에서 켰다면 검은 창에 나와요.</p></div>
-  <div class="field"><label for="pw">새 비밀번호 (10자 이상)</label><input id="pw" class="input" type="password" autocomplete="new-password" minlength="10" required></div>
+  <div class="field"><label for="pw">새 비밀번호 (6자 이상)</label><input id="pw" class="input" type="password" autocomplete="new-password" minlength="6" required></div>
   <div class="field"><label for="pw2">새 비밀번호 확인</label><input id="pw2" class="input" type="password" autocomplete="new-password" required></div>`
   : `<div class="field"><label for="pw">비밀번호</label><input id="pw" class="input" type="password" autocomplete="current-password" required></div>`}
   <button class="btn btn-dark btn-block">${st.needsSetup ? "비밀번호 저장하고 시작" : "로그인"}</button></form></div>`;
@@ -111,7 +111,7 @@ function vSettings() {
     <div style="display:flex;justify-content:flex-end;margin-bottom:24px"><button class="btn btn-dark">설정 저장</button></div></form>
     <div class="panel"><h2>예약 내려받기</h2><p class="muted" style="margin-top:0">모든 예약을 엑셀에서 열 수 있는 파일(CSV)로 저장해요. 손님 연락처가 들어 있으니 안전한 곳에 보관하세요.</p><button type="button" class="btn btn-ghost" data-act="export">예약 파일 받기</button></div>
     <form class="panel" id="password"><h2>관리자 비밀번호 바꾸기</h2><div class="row2"><div class="field"><label for="p-cur">현재 비밀번호</label><input id="p-cur" class="input" type="password" autocomplete="current-password" required></div>
-      <div class="field"><label for="p-new">새 비밀번호 (10자 이상)</label><input id="p-new" class="input" type="password" autocomplete="new-password" minlength="10" required></div></div><button class="btn btn-ghost">비밀번호 바꾸기</button></form></div></div>`;
+      <div class="field"><label for="p-new">새 비밀번호 (6자 이상)</label><input id="p-new" class="input" type="password" autocomplete="new-password" minlength="6" required></div></div><button class="btn btn-ghost">비밀번호 바꾸기</button></form></div></div>`;
 }
 
 // ---------------- 동작
