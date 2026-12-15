@@ -280,11 +280,27 @@ function tick() {
   }
 }
 setInterval(tick, 1000);
-// 내 예약 화면은 상태가 바뀌면 자동으로 갱신
-setInterval(async () => {
-  if (document.hidden || !token() || !["PENDING_PAYMENT", "PAYMENT_REPORTED"].includes(st.my?.status)) return;
+// 열어둔 화면을 자동으로 갱신한다. 다른 예약이 생기거나 취소되면 달력에, 관리자가 처리하면 내 예약에 바로 보이도록
+async function syncMy(states) {
+  if (document.hidden || !token() || !states.includes(st.my?.status)) return;
   const before = st.my.status; await loadMy(); if (st.my?.status !== before) render();
-}, 15e3);
+}
+async function syncCalendar() {
+  const picking = () => location.pathname === "/reserve" && st.step === "pick";
+  if (document.hidden || !picking() || !S?.ready || !st.days) return;
+  const { month: m, date: d } = st, before = JSON.stringify([st.days, st.day]); let days, day;
+  try { [days, day] = await Promise.all([api(`/api/month?m=${m}`), d ? api(`/api/day?d=${d}`) : null]); } catch { return; }   // 다음 차례에 다시 시도
+  if (!picking() || st.month !== m || st.date !== d) return;   // 그사이 다른 날짜로 옮겼으면 버린다
+  st.days = days; st.day = day;
+  if (st.sel && !free(st.sel.start, st.sel.end)) { st.sel = null; st.msg = { kind: "warn", text: "선택한 시간이 방금 다른 분께 확보되었어요. 다른 시간을 선택해주세요." }; }
+  if (JSON.stringify([days, day]) !== before) render();
+}
+const syncNow = () => { syncCalendar(); syncMy(["PENDING_PAYMENT", "PAYMENT_REPORTED", "CONFIRMED"]); };
+setInterval(() => syncMy(["PENDING_PAYMENT", "PAYMENT_REPORTED"]), 15e3);
+setInterval(syncCalendar, 20e3);
+document.addEventListener("visibilitychange", syncNow);
+addEventListener("focus", syncNow);
+addEventListener("pageshow", e => { if (e.persisted) syncNow(); });   // 뒤로 가기로 돌아온 화면
 
 async function submit() {
   if (st.busy) return;
@@ -329,7 +345,7 @@ document.addEventListener("click", async e => {
   if (d.lb) { Object.assign(lb, { open: true, i: Number(d.lb), z: 1, x: 0, y: 0, from: t }); lbRender(); lbroot.querySelector("[data-lbclose]").focus(); }
   else if (d.date) {
     Object.assign(st, { date: d.date, day: null, sel: null, msg: null }); render();
-    await loadDay(); render(); document.getElementById("slots")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    await refresh(); render(); document.getElementById("slots")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
   else if (d.slot) { clickSlot(Number(d.slot)); render(); }
   else if (d.month) { st.month = shiftMonth(st.month, Number(d.month)); st.days = null; await loadMonth(); render(); }

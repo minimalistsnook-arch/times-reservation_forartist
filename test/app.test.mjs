@@ -321,6 +321,16 @@ test("한글 제목이 길어도 메일 형식을 지키고 줄바꿈으로 헤�
   assert.doesNotMatch(m.raw, /^Bcc/m); assert.equal(m.body, "안녕\r\n.\r\n끝");
 });
 
+test("취소·만료되면 어떤 상태였든 그 시간을 바로 다시 예약할 수 있다", async () => {
+  let t = Date.now(); const s = createStore(openD1(":memory:"), { now: () => t }); await s.init(); await s.saveSettings({ ...CFG, openHour: 10, closeHour: 12 });
+  const book = () => s.create({ ...req({ date: TOMORROW }), start: 10, end: 12, expected: 2 * CFG.price }), look = async () => [...(await s.day(TOMORROW)).slots.map(x => x.status), (await s.month(TOMORROW.slice(0, 7)))[TOMORROW]].join();
+  const FREE = "available,available,available", newest = async () => (await s.adminList({ tab: "ALL" })).rows.reduce((a, b) => a.id > b.id ? a : b).id;
+  await book(); assert.equal(await look(), "held,held,full"); await s.cancel(await newest()); assert.equal(await look(), FREE, "입금 대기 중 취소");
+  await s.report((await book()).token); await s.cancel(await newest()); assert.equal(await look(), FREE, "입금 신고 후 취소");
+  await book(); await s.confirm(await newest()); assert.equal(await look(), "booked,booked,full"); await s.cancel(await newest()); assert.equal(await look(), FREE, "확정 후 취소");
+  await book(); t += (CFG.depositDeadlineMinutes ?? 60) * 60e3 + 1; assert.equal(await look(), FREE, "입금 기한 만료"); await book();
+});
+
 test("앱 비밀번호 대신 구글 스크립트로 보낼 수 있다", async () => {
   const env = { GMAIL_USER: "room@gmail.com", MAIL_SCRIPT_URL: "https://script.google.com/macros/s/AKfy-c_1/exec", MAIL_SCRIPT_KEY: "k1" }, sent = [], src = await readFile(new URL("../mail-script.gs", import.meta.url), "utf8");
   const google = (key, fail) => new Function("MailApp", "Utilities", "ContentService", src.replace(/const KEY = ".*"/, `const KEY = "${key}"`) + "; return doPost;")(
