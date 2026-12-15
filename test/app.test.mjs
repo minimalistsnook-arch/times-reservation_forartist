@@ -6,6 +6,7 @@ import { createStore, DEFAULTS } from "../lib/store.mjs";
 import { SECURITY } from "../lib/api.mjs";
 import { createServer } from "../server.mjs";
 import worker from "../worker.mjs";
+import { encrypt, fromB64, toB64, validSubscription } from "../lib/push.mjs";
 import { kstEpoch, kstParts, addDays } from "../public/shared.js";
 
 const DAY = "2027-03-10", NEXT = "2027-03-11";
@@ -141,7 +142,7 @@ const targets = {
   },
   async Worker() {
     const db = openD1(":memory:"), base = "https://booking.example", env = { DB: db, SETUP_CODE: CODE, ASSETS: { fetch: async () => new Response("asset") } };
-    return { s: createStore(db), base, env, send: (path, init, ip) => worker.fetch(new Request(base + path, { ...init, headers: { ...init.headers, "CF-Connecting-IP": ip } }), env) };
+    return { s: createStore(db), base, env, send: (path, init, ip) => worker.fetch(new Request(base + path, { ...init, headers: { ...init.headers, "CF-Connecting-IP": ip } }), env, { waitUntil() {} }) };
   },
 };
 for (const [name, make] of Object.entries(targets)) {
@@ -210,6 +211,82 @@ test("Worker: 화면은 정적 파일로 보내고, 매일 정리 작업이 돈�
   const { env, base } = await targets.Worker();
   assert.equal(await (await worker.fetch(new Request(`${base}/reserve`), env)).text(), "asset");
   await worker.scheduled({}, env); await worker.scheduled({}, env);
+});
+
+// ---------------- 휴대폰 알림
+const b = s => fromB64(s);
+test("알림 암호화가 표준 문서(RFC 8291)의 예제와 같은 결과를 낸다", async () => {
+  const pub = "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8", raw = b(pub), EC = { name: "ECDH", namedCurve: "P-256" };
+  const jwk = { kty: "EC", crv: "P-256", x: toB64(raw.slice(1, 33)), y: toB64(raw.slice(33)), d: "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw" };
+  const pair = { privateKey: await crypto.subtle.importKey("jwk", jwk, EC, false, ["deriveBits"]), publicKey: await crypto.subtle.importKey("raw", raw, EC, true, []) };
+  const sub = { p256dh: "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4", auth: "BTBZMqHH6r4Tts7J_aSIgg" };
+  assert.equal(toB64(await encrypt("When I grow up, I want to be a watermelon", sub, { pair, salt: b("DGv6ra1nlYgDCS1FRnbzlw") })),
+    "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN");
+});
+
+/** 휴대폰 역할: 받은 알림을 풀어 본다 */
+async function phone(n) {
+  const EC = { name: "ECDH", namedCurve: "P-256" }, pair = await crypto.subtle.generateKey(EC, true, ["deriveBits"]), auth = crypto.getRandomValues(new Uint8Array(16)), pub = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
+  const te = new TextEncoder(), hkdf = async (ikm, salt, info, len) => new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt, info }, await crypto.subtle.importKey("raw", ikm, "HKDF", false, ["deriveBits"]), len * 8));
+  return {
+    sub: { endpoint: `https://fcm.googleapis.com/fcm/send/${n}`, p256dh: toB64(pub), auth: toB64(auth) },
+    async open(body) {
+      const salt = body.slice(0, 16), from = body.slice(21, 86), shared = await crypto.subtle.deriveBits({ name: "ECDH", public: await crypto.subtle.importKey("raw", from, EC, false, []) }, pair.privateKey, 256);
+      const ikm = await hkdf(shared, auth, Buffer.concat([te.encode("WebPush: info\0"), pub, from]), 32), k = await crypto.subtle.importKey("raw", await hkdf(ikm, salt, te.encode("Content-Encoding: aes128gcm\0"), 16), "AES-GCM", false, ["decrypt"]);
+      const out = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: await hkdf(ikm, salt, te.encode("Content-Encoding: nonce\0"), 12) }, k, body.slice(86)));
+      return JSON.parse(new TextDecoder().decode(out.slice(0, -1)));
+    },
+  };
+}
+
+test("신청과 입금 신고가 켜 둔 기기로 한 번씩 가고, 꺼진 기기는 목록에서 빠진다", async t => {
+  const { env, base, s } = await targets.Worker(); await s.init(); await s.saveSettings(CFG);
+  const sent = [], real = globalThis.fetch; let status = 201, jobs = [];
+  globalThis.fetch = async (url, o) => { sent.push({ url, ...o }); return new Response("", { status }); }; t.after(() => { globalThis.fetch = real; });
+  const call = async (path, body, cookie) => {
+    const r = await worker.fetch(new Request(base + path, { headers: { "Content-Type": "application/json", "CF-Connecting-IP": "10.0.0.1", ...(cookie && { Cookie: cookie }) }, ...(body && { method: "POST", body: JSON.stringify(body) }) }), env, { waitUntil: p => jobs.push(p) });
+    await Promise.all(jobs); jobs = [];
+    return { status: r.status, cookie: r.headers.get("set-cookie")?.split(";")[0], body: await r.json() };
+  };
+  const book = o => req({ date: TOMORROW, ...o }), p = await phone("a");
+  assert.equal((await call("/api/admin/push", p.sub)).status, 401);
+  assert.equal((await call("/api/reservations", book({ start: 20, end: 21 }))).status, 201); assert.equal(sent.length, 0, "켜 둔 기기가 없으면 보내지 않는다");
+  const { cookie } = await call("/api/admin/setup", { code: CODE, salt: SALT, key: KEY });
+  assert.equal((await call("/api/admin/push", { ...p.sub, test: true }, cookie)).status, 200);
+  assert.equal((await p.open(sent[0].body)).tag, "test");
+  // 서명이 알려준 공개 열쇠와 맞는지
+  const { key } = (await call("/api/admin/push", undefined, cookie)).body, [, jwt, k] = /^vapid t=([\w.-]+), k=([\w-]+)$/.exec(sent[0].headers.Authorization), [h, c, sig] = jwt.split(".");
+  assert.equal(k, key);
+  const pk = await crypto.subtle.importKey("raw", b(key), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+  assert.ok(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, pk, b(sig), new TextEncoder().encode(`${h}.${c}`)));
+  assert.equal(JSON.parse(Buffer.from(c, "base64url")).aud, "https://fcm.googleapis.com");
+
+  const { body } = await call("/api/reservations", book({ name: "비밀이름" })); assert.deepEqual(Object.keys(body), ["token"]);
+  for (let i = 0; i < 3; i++) assert.equal((await call(`/api/reservations/${body.token}/report`, {})).body.status, "PAYMENT_REPORTED");
+  assert.equal(sent.length, 3, "시험 + 신청 + 입금 신고");
+  const [a, r] = [await p.open(sent[1].body), await p.open(sent[2].body)];
+  assert.match(a.title, /새 예약 신청/); assert.match(a.body, /10:00~12:00 · 2명 · 10,000원/); assert.match(r.title, /입금/);
+  assert.doesNotMatch(JSON.stringify([a, r]), /비밀이름|010/, "이름과 연락처는 넣지 않는다");
+
+  status = 500; assert.equal((await call("/api/reservations", book({ start: 13, end: 14 }))).status, 201, "알림이 실패해도 예약은 된다"); assert.equal((await s.devices()).length, 1);
+  status = 410; await call("/api/reservations", book({ start: 14, end: 15 })); assert.equal((await s.devices()).length, 0);
+  status = 201; await call("/api/admin/push", p.sub, cookie); await call("/api/admin/push", { endpoint: p.sub.endpoint, on: false }, cookie); assert.equal((await s.devices()).length, 0);
+  for (let i = 0; i < 5; i++) assert.equal((await call("/api/admin/push", { ...p.sub, endpoint: p.sub.endpoint + i }, cookie)).status, 200);
+  assert.equal((await call("/api/admin/push", p.sub, cookie)).status, 409); assert.equal((await call("/api/admin/push", { ...p.sub, endpoint: p.sub.endpoint + 1 }, cookie)).status, 200);
+});
+
+test("알림 서버가 아닌 주소는 등록할 수 없다", async () => {
+  const { sub } = await phone("x"); assert.ok(validSubscription(sub));
+  for (const endpoint of ["http://fcm.googleapis.com/x", "https://evil.example/x", "https://fcm.googleapis.com.evil.example/x", "https://a@fcm.googleapis.com/x", "https://127.0.0.1/x", "x", null]) assert.ok(!validSubscription({ ...sub, endpoint }), String(endpoint));
+  assert.ok(!validSubscription({ ...sub, auth: "AA" }));
+});
+
+test("이미 쓰던 DB(구조 1)도 예약을 그대로 두고 새 구조로 바뀐다", async () => {
+  const { s, db } = await setup(); await s.create(req());
+  db.raw.exec("DROP TABLE devices; UPDATE meta SET value = '1' WHERE key = 'schema'"); const salt = db.raw.prepare("SELECT value v FROM meta WHERE key = 'ipSalt'").get().v;
+  const s2 = createStore(db, { now: () => kstEpoch(DAY, 9) }); await s2.init();
+  assert.equal((await s2.devices()).length, 0); assert.equal((await all(s2)).length, 1); assert.equal((await s2.settings()).bank.bankName, "테스트은행");
+  assert.equal(db.raw.prepare("SELECT value v FROM meta WHERE key = 'ipSalt'").get().v, salt);
 });
 
 test("Node: 정해진 화면 파일만 보낸다", async t => {

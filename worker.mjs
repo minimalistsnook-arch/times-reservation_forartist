@@ -6,10 +6,11 @@ const stores = new WeakMap();
 const storeOf = db => { if (!stores.has(db)) stores.set(db, createStore(db)); return stores.get(db); };
 
 export default {
-  fetch(req, env) {
+  fetch(req, env, ctx) {
     if (!new URL(req.url).pathname.startsWith("/api/")) return env.ASSETS.fetch(req);
     return handleApi(req, {
       store: storeOf(env.DB), ip: req.headers.get("cf-connecting-ip") ?? "unknown", setupCode: env.SETUP_CODE, hosting: { name: "cloudflare" },
+      defer: p => ctx.waitUntil(p),
     });
   },
   async scheduled(_event, env) {   // 하루 한 번 정리

@@ -19,6 +19,8 @@ DELETE FROM sessions;
 DELETE FROM meta WHERE key = 'admin';
 ```
 
+**휴대폰 알림:** 관리자 화면의 **알림 켜기**를 누른 기기로 새 예약 신청과 입금 신고를 알립니다(5대까지). 알림에는 이름과 연락처를 넣지 않습니다. 받는 기기가 모르는 사람 손에 있다면 D1 콘솔에서 `DELETE FROM devices;`를 실행하면 모든 기기의 알림이 꺼집니다.
+
 ## 내 PC에서 켜기
 `시작하기.bat`을 더블클릭합니다. 깃허브에서 새로 받은 폴더라면 먼저 [Node.js](https://nodejs.org) 24 이상을 설치해야 합니다.
 

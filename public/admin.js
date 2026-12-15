@@ -37,6 +37,45 @@ async function api(path, body) {
 }
 const bad = e => ({ kind: "bad", text: e.message });
 const alertBox = () => st.msg ? `<div class="alert ${st.msg.kind}" role="alert">${esc(st.msg.text)}</div>` : "";
+
+// ---------------- 휴대폰 알림. 이 기기의 상태: on | off | denied | none(지원 안 함)
+const push = { state: "none", reg: null, install: null };
+const pushKeys = s => { const { endpoint, keys } = s.toJSON(); return { endpoint, ...keys }; };
+const standalone = () => matchMedia("(display-mode: standalone)").matches;
+async function initPush() {   // 로그인한 뒤에만 부른다
+  if (!("serviceWorker" in navigator && "PushManager" in window && "Notification" in window)) return;
+  push.reg = await navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" });
+  if (Notification.permission === "denied") { push.state = "denied"; return; }
+  const sub = Notification.permission === "granted" ? await push.reg.pushManager.getSubscription() : null;
+  if (sub) await api("push", pushKeys(sub));   // 서버 목록에서 빠졌으면 다시 넣는다
+  push.state = sub ? "on" : "off";
+}
+async function pushOn() {
+  const p = await Notification.requestPermission();
+  if (p !== "granted") { push.state = p === "denied" ? "denied" : "off"; throw new Error("알림이 허용되지 않았어요. 크롬의 사이트 설정에서 알림을 허용해주세요."); }
+  const { key } = await api("push"), raw = Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+  const reg = await navigator.serviceWorker.ready;
+  const sub = await reg.pushManager.getSubscription() ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });
+  try { await api("push", { ...pushKeys(sub), test: true }); } catch (e) { await sub.unsubscribe(); throw e; }
+  push.state = "on";
+}
+async function pushOff() {
+  const sub = await push.reg.pushManager.getSubscription();
+  if (sub) { await api("push", { endpoint: sub.endpoint, on: false }); await sub.unsubscribe(); }
+  push.state = "off";
+}
+const installBtn = () => push.install && !standalone() ? `<button type="button" class="btn btn-ghost btn-sm" data-act="install">홈 화면에 추가</button>` : "";
+const pushBanner = () => push.state === "off" ? `<div class="alert info push-bar"><span>새 예약이 들어오면 이 기기로 알려드릴까요?</span><button type="button" class="btn btn-dark btn-sm" data-act="pushon">알림 켜기</button>${installBtn()}</div>`
+  : installBtn() ? `<div class="alert info push-bar"><span>앱처럼 바로 열 수 있어요.</span>${installBtn()}</div>` : "";
+const pushPanel = () => `<div class="panel"><h2>새 예약 알림 ${push.state === "on" ? `<span class="badge ok">이 기기에서 켜짐</span>` : ""}</h2>
+  <p class="muted" style="margin-top:0">${{
+    on: "손님이 예약을 신청하거나 ‘입금했어요’를 누르면 화면을 닫아 두어도 알려드려요.", off: "손님이 예약을 신청하거나 ‘입금했어요’를 누르면 이 기기로 알려드려요. 기기마다 따로 켜야 해요.",
+    denied: "이 사이트의 알림이 차단되어 있어요. 크롬 주소창 왼쪽 아이콘 > 권한 > 알림에서 허용한 뒤 새로고침해주세요.", none: "이 브라우저는 알림을 지원하지 않아요. 안드로이드는 크롬에서, 아이폰은 홈 화면에 추가한 뒤 열어주세요.",
+  }[push.state]}</p><div class="push-bar">${push.state === "on" ? `<button type="button" class="btn btn-ghost" data-act="pushtest">시험 알림 보내기</button><button type="button" class="btn btn-ghost" data-act="pushoff">알림 끄기</button>` : push.state === "off" ? `<button type="button" class="btn btn-dark" data-act="pushon">알림 켜기</button>` : ""}${installBtn()}</div></div>`;
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); push.install = e; if (st.view === "list" && st.data && !Object.values(st.mode).some(Boolean) && document.activeElement?.id !== "q") render(); });
+addEventListener("appinstalled", () => { push.install = null; if (st.view === "list" && st.data) render(); });
+navigator.serviceWorker?.addEventListener("message", () => refresh());
+
 const header = () => `<header class="admin-header"><div class="container"><strong style="font-size:15px">연습실 관리자</strong>
   <nav style="display:flex;gap:2px"><button data-view="list" class="${st.view === "list" ? "on" : ""}">예약</button><button data-view="settings" class="${st.view === "settings" ? "on" : ""}">설정</button><a href="/" target="_blank" rel="noopener">사이트</a><button data-act="logout">로그아웃</button></nav></div></header>`;
 
@@ -64,7 +103,7 @@ function listBody() {
   const warn = missing.includes("bank") ? "입금 계좌가 비어 있어 아직 예약을 받을 수 없어요. 설정에서 계좌를 입력해주세요."
     : missing.includes("access") ? "방 번호나 출입 비밀번호가 비어 있어요. 확정된 고객에게 보이니 설정에서 입력해주세요."
     : missing.includes("privacy") ? "개인정보 안내가 비어 있어요. 손님에게 공개하기 전에 설정에서 입력해주세요." : "";
-  return `${warn ? `<div class="alert warn" style="margin-top:18px">${warn} <button class="btn btn-ghost btn-sm" data-view="settings">설정 열기</button></div>` : ""}
+  return `${warn ? `<div class="alert warn" style="margin-top:18px">${warn} <button class="btn btn-ghost btn-sm" data-view="settings">설정 열기</button></div>` : ""}${pushBanner()}
     <div class="stat-cards"><button class="stat ${c.reported ? "hot" : ""}" data-tab="PAYMENT_REPORTED"><div class="k">입금 확인 대기</div><div class="v">${c.reported}</div></button>
       <button class="stat" data-tab="PENDING_PAYMENT"><div class="k">새 신청 · 입금 대기</div><div class="v">${c.pending}</div></button>
       <button class="stat" data-tab="CONFIRMED"><div class="k">오늘 확정 예약</div><div class="v">${c.today}</div></button></div>
@@ -109,6 +148,7 @@ function vSettings() {
       ${txt("s-pc", "문의 연락처", S.privacy.contact)}<div class="field"><label for="s-pr">이름·연락처 보관 기간 (이용일부터)</label><select id="s-pr" class="select">${[[0, "자동으로 지우지 않음"], [90, "3개월 (90일)"], [180, "6개월 (180일)"], [365, "1년"], [1825, "5년"]].map(([v, l]) => `<option value="${v}" ${v === S.privacy.retentionDays ? "selected" : ""}>${l}</option>`).join("")}</select></div></div>
       <p class="muted" style="margin:0">세 칸을 채우면 사이트 아래에 ‘개인정보 처리방침’이 공개돼요. 기간이 지난 이름·연락처·사용 목적은 자동으로 지워지고 되돌릴 수 없어요. 날짜와 금액은 남아요.</p></div>
     <div style="display:flex;justify-content:flex-end;margin-bottom:24px"><button class="btn btn-dark">설정 저장</button></div></form>
+    ${pushPanel()}
     <div class="panel"><h2>예약 내려받기</h2><p class="muted" style="margin-top:0">모든 예약을 엑셀에서 열 수 있는 파일(CSV)로 저장해요. 손님 연락처가 들어 있으니 안전한 곳에 보관하세요.</p><button type="button" class="btn btn-ghost" data-act="export">예약 파일 받기</button></div>
     <form class="panel" id="password"><h2>관리자 비밀번호 바꾸기</h2><div class="row2"><div class="field"><label for="p-cur">현재 비밀번호</label><input id="p-cur" class="input" type="password" autocomplete="current-password" required></div>
       <div class="field"><label for="p-new">새 비밀번호 (6자 이상)</label><input id="p-new" class="input" type="password" autocomplete="new-password" minlength="6" required></div></div><button class="btn btn-ghost">비밀번호 바꾸기</button></form></div></div>`;
@@ -150,6 +190,20 @@ document.addEventListener("click", guard(async e => {
     } finally { t.disabled = false; }
     return;
   }
+  if (d.act === "install") { const p = push.install; push.install = null; await p.prompt(); return; }
+  if (["pushon", "pushoff", "pushtest"].includes(d.act)) {
+    const note = (kind, text) => {   // 입력 중인 설정을 지우지 않도록 알림 칸만 바꾼다
+      const box = t.closest(".panel, .alert"), list = box.classList.contains("alert");
+      document.querySelector(".push-note")?.remove();
+      box.outerHTML = `<div class="alert push-note ${kind}" role="alert">${esc(text)}</div>${list ? pushBanner() : pushPanel()}`;
+    };
+    t.disabled = true;
+    try {
+      if (d.act === "pushoff") { await pushOff(); note("ok", "이 기기의 알림을 껐어요."); }
+      else { await pushOn(); note("ok", "알림을 켰어요. 방금 보낸 시험 알림이 휴대폰에 떴는지 확인해주세요."); }
+    } catch (e) { if (e.code !== "LOGIN") note("bad", e.message); }
+    return;
+  }
   if (d.act === "readall") return change(() => api("read", {}));
   if (d.act === "logout") { await api("logout", {}); st.view = "login"; st.data = st.settings = st.msg = null; render(); }
 }));
@@ -177,6 +231,7 @@ document.addEventListener("submit", async e => {
         await api("login", { key: await derive(v("pw"), st.salt) });
       }
       history.replaceState(null, "", "/admin"); st.needsSetup = false; st.msg = null;
+      await initPush().catch(() => {});
       return await open("list");
     }
     if (form.id === "settings") {
@@ -202,13 +257,14 @@ document.addEventListener("submit", async e => {
 });
 // 30초마다 새 신청 확인. 입력하거나 확정·취소하는 중에는 화면을 바꾸지 않는다.
 // 무료 한도를 아끼려고 읽는 양이 적은 '처리 필요' 탭에서만 자동으로 확인한다
-setInterval(async () => {
+async function refresh() {
   const busy = () => st.view !== "list" || st.tab !== "ACTION" || st.q || document.hidden || Object.values(st.mode).some(Boolean) || document.activeElement?.id === "q";
   if (busy()) return;
   try { await loadList(); if (!busy()) render(); } catch { /* 다음 차례에 다시 시도 */ }
-}, 30e3);
+}
+setInterval(refresh, 30e3);
 
 guard(async () => {
   const me = await api("me"); st.needsSetup = me.needsSetup;
-  if (me.authed) await open("list"); else render();
+  if (me.authed) { await initPush().catch(() => {}); await open("list"); } else render();
 })();

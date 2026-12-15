@@ -13,8 +13,8 @@ import { handleApi, SECURITY } from "./lib/api.mjs";
 import { kstParts, addDays } from "./public/shared.js";
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
-const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".jpg": "image/jpeg" };
-const STATIC = new Set(["/app.css", "/extra.css", "/app.js", "/admin.js", "/shared.js", ...[1, 2, 3, 4].map(n => `/photos/room-0${n}.jpg`)]);
+const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".jpg": "image/jpeg", ".png": "image/png", ".webmanifest": "application/manifest+json" };
+const STATIC = new Set(["/app.css", "/extra.css", "/app.js", "/admin.js", "/shared.js", "/sw.js", "/admin.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/badge.png", ...[1, 2, 3, 4].map(n => `/photos/room-0${n}.jpg`)]);
 
 /** Node 요청을 웹 표준 Request/Response 로 바꿔 Workers와 같은 코드로 처리한다 */
 export function createServer(store, { trustProxy = false, ipHeader = "x-forwarded-for", setupCode, hosting = null } = {}) {
@@ -54,7 +54,7 @@ async function backupDaily(db, dir) {
   if (!await access(file).then(() => true, () => false)) {
     db.raw.prepare("VACUUM INTO ?").run(file);
     const copy = openD1(file);
-    copy.raw.exec("PRAGMA journal_mode = DELETE; DELETE FROM meta WHERE key = 'admin'; DELETE FROM sessions; DELETE FROM attempts; VACUUM;");
+    copy.raw.exec("PRAGMA journal_mode = DELETE; DELETE FROM meta WHERE key IN ('admin', 'vapid'); DELETE FROM devices; DELETE FROM sessions; DELETE FROM attempts; VACUUM;");
     copy.raw.close();
   }
   for (const f of await readdir(folder))
