@@ -265,7 +265,7 @@ test("신청과 입금 신고가 켜 둔 기기로 한 번씩 가고, 꺼진 기
   for (let i = 0; i < 3; i++) assert.equal((await call(`/api/reservations/${body.token}/report`, {})).body.status, "PAYMENT_REPORTED");
   assert.equal(sent.length, 3, "시험 + 신청 + 입금 신고");
   const [a, r] = [await p.open(sent[1].body), await p.open(sent[2].body)];
-  assert.match(a.title, /새 예약 신청/); assert.match(a.body, /10:00~12:00 · 2명 · 10,000원/); assert.match(r.title, /입금/);
+  assert.match(a.title, /새 예약 신청/); assert.match(a.body, /10:00~12:00 · 2명 · 10,000원/); assert.equal(r.title, "연습실 계좌이체 확인하기");
   assert.doesNotMatch(JSON.stringify([a, r]), /비밀이름|010/, "이름과 연락처는 넣지 않는다");
 
   status = 500; assert.equal((await call("/api/reservations", book({ start: 13, end: 14 }))).status, 201, "알림이 실패해도 예약은 된다"); assert.equal((await s.devices()).length, 1);
