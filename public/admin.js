@@ -153,7 +153,7 @@ async function saveImage(get) {
 }
 const mailPanel = () => `<div class="panel"><h2>확정 안내 메일 ${st.mailFrom ? `<span class="badge ok">켜짐</span>` : ""}</h2><p class="muted" style="margin-top:0">${st.mailFrom
   ? `예약을 확정하면 이메일을 적은 손님에게 예약 내용과 함께 ‘이용 방법’에 적은 글과 안내 사진을 그대로 보내요.<br>보내는 주소: ${esc(st.mailFrom)}`
-  : "아직 꺼져 있어요. Cloudflare의 Variables and Secrets에 GMAIL_USER(지메일 주소)와 GMAIL_APP_PASSWORD(앱 비밀번호)를 넣으면 켜지고, 예약 화면에 이메일 칸이 생겨요."}</p>${st.mailFrom ? `<button type="button" class="btn btn-ghost" data-act="mailtest">나에게 시험 메일 보내기</button>` : ""}</div>`;
+  : "아직 꺼져 있어요. 지메일 연결을 마치면 켜지고, 예약 화면에 이메일 칸이 생겨요."}</p>${st.mailFrom ? `<button type="button" class="btn btn-ghost" data-act="mailtest">나에게 시험 메일 보내기</button>` : ""}</div>`;
 const dateTags = () => st.dates.map(d => `<span>${dko(d)}<button type="button" data-deldate="${d}" aria-label="${d} 삭제">×</button></span>`).join("") || `<span class="muted" style="background:none;color:var(--ink-3);padding:0">없음</span>`;
 function vSettings() {
   const S = st.settings, hs = Array.from({ length: 25 }, (_, i) => i);

@@ -21,7 +21,7 @@ DELETE FROM meta WHERE key = 'admin';
 
 **휴대폰 알림:** 관리자 화면의 **알림 켜기**를 누른 기기로 새 예약 신청과 입금 신고를 알립니다(5대까지). 알림에는 이름과 연락처를 넣지 않습니다. 받는 기기가 모르는 사람 손에 있다면 D1 콘솔에서 `DELETE FROM devices;`를 실행하면 모든 기기의 알림이 꺼집니다.
 
-**확정 안내 메일:** Worker의 **Settings > Variables and Secrets**에 `GMAIL_USER`(지메일 주소)와 `GMAIL_APP_PASSWORD`(앱 비밀번호 16자리)를 **Secret**으로 넣으면 켜집니다. 둘 중 하나라도 지우면 꺼지고 예약 화면의 이메일 칸도 사라집니다.
+**확정 안내 메일:** Worker의 **Settings > Variables and Secrets**에 `GMAIL_USER`(지메일 주소)와 `GMAIL_APP_PASSWORD`(앱 비밀번호 16자리)를 **Secret**으로 넣으면 켜집니다. 앱 비밀번호 대신 구글 Apps Script를 쓸 수도 있습니다. `mail-script.gs`를 script.google.com에 붙여넣어 웹 앱(실행: 나, 액세스: 모든 사용자)으로 배포하고, 주소를 `MAIL_SCRIPT_URL`, 코드에 적은 키를 `MAIL_SCRIPT_KEY`로 넣습니다. 둘 다 있으면 스크립트를 씁니다. 키는 저장소에 올리지 마세요.
 
 **이용 안내 글과 사진:** 관리자 화면의 **설정**에서 바꿉니다. 출입 비밀번호가 들어 있으므로 D1에만 저장하고, 이 저장소(공개)에는 절대 올리지 않습니다.
 

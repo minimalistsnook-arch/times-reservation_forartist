@@ -2,7 +2,7 @@
 // 옵션: --port 3000  --data ./data  --open(브라우저 열기)  --reset-admin(관리자 비밀번호 초기화)
 // 환경변수: PORT, HOST, DATA_DIR, SETUP_CODE(없으면 실행할 때 만들어 보여줌), TRUST_PROXY=1 (HTTPS 프록시 뒤에서만),
 //           CLIENT_IP_HEADER (프록시가 손님 IP를 담아 주는 헤더, 기본 x-forwarded-for)
-//           GMAIL_USER, GMAIL_APP_PASSWORD (확정 안내 메일을 보낼 때만)
+//           GMAIL_USER 와 MAIL_SCRIPT_URL + MAIL_SCRIPT_KEY 또는 GMAIL_APP_PASSWORD (확정 안내 메일을 보낼 때만)
 import http from "node:http";
 import tls from "node:tls";
 import { Duplex } from "node:stream";

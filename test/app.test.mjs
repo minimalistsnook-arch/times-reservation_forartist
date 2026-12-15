@@ -321,6 +321,22 @@ test("한글 제목이 길어도 메일 형식을 지키고 줄바꿈으로 헤�
   assert.doesNotMatch(m.raw, /^Bcc/m); assert.equal(m.body, "안녕\r\n.\r\n끝");
 });
 
+test("앱 비밀번호 대신 구글 스크립트로 보낼 수 있다", async () => {
+  const env = { GMAIL_USER: "room@gmail.com", MAIL_SCRIPT_URL: "https://script.google.com/macros/s/AKfy-c_1/exec", MAIL_SCRIPT_KEY: "k1" }, sent = [], src = await readFile(new URL("../mail-script.gs", import.meta.url), "utf8");
+  const google = (key, fail) => new Function("MailApp", "Utilities", "ContentService", src.replace(/const KEY = ".*"/, `const KEY = "${key}"`) + "; return doPost;")(
+    { sendEmail: (...a) => { if (fail) throw new Error(fail); sent.push(a); } }, { base64Decode: x => x, newBlob: (...a) => a }, { MimeType: { JSON: 1 }, createTextOutput: s => ({ setMimeType: () => s }) });
+  const via = (key, fail) => mailerOf(env, null, async (url, o) => { assert.equal(url, env.MAIL_SCRIPT_URL); return new Response(google(key, fail)({ postData: { contents: o.body } })); });
+  const mail = { to: "a@b.co", subject: "제목", text: "본문", image: "/9j/AAAA" }, code = c => e => e.code === c;
+  await sendMail(via("k1"), mail); assert.deepEqual(sent, [["a@b.co", "제목", "본문", { name: "For Artist 건대점", attachments: [["/9j/AAAA", "image/jpeg", "guide.jpg"]] }]]);
+  await sendMail(via("k1"), { ...mail, image: null }); assert.deepEqual(sent[1][3], { name: "For Artist 건대점" });
+  await assert.rejects(sendMail(via("other"), mail), code("SCRIPT")); assert.equal(sent.length, 2);
+  await assert.rejects(sendMail(via("k1", "Service invoked too many times for one day: email."), mail), code("LIMIT")); await assert.rejects(sendMail(via("k1", "boom"), mail), code("SEND"));
+  await assert.rejects(sendMail(mailerOf(env, null, async () => new Response("<html>로그인")), mail), code("SCRIPT"));
+  await assert.rejects(sendMail(mailerOf(env, null, async () => { throw new Error("net"); }), mail), code("SEND"));
+  assert.ok(mailerOf({ ...env, GMAIL_APP_PASSWORD: "p" }).script, "둘 다 있으면 스크립트"); assert.equal(mailerOf({ ...env, GMAIL_APP_PASSWORD: "p", MAIL_SCRIPT_KEY: "" }).pass, "p");
+  for (const MAIL_SCRIPT_URL of ["https://evil.example/exec", "https://script.google.com.evil.example/macros/s/a/exec", "https://script.google.com/macros/s/a/dev"]) assert.equal(mailerOf({ ...env, MAIL_SCRIPT_URL }), null);
+});
+
 test("이용 방법의 인사말 다음에 예약 내용이 들어가고, 안내 사진이 첨부된다", async () => {
   const pic = "/9j/" + "QUJD".repeat(300), { log, mailer } = fakeGmail();
   const r = { email: "a@b.co", name: "손님", code: "ABC234", date: NEXT, start: 10, end: 12, people: 2, amount: 10000, token: "t".repeat(32) };
