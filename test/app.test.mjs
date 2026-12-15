@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { openD1 } from "../lib/d1-node.mjs";
 import { createStore, DEFAULTS } from "../lib/store.mjs";
-import { SECURITY } from "../lib/api.mjs";
+import { SECURITY, handleApi } from "../lib/api.mjs";
+import { mailerOf, sendMail, compose } from "../lib/mail.mjs";
 import { createServer } from "../server.mjs";
 import worker from "../worker.mjs";
 import { encrypt, fromB64, toB64, validSubscription } from "../lib/push.mjs";
@@ -281,9 +282,96 @@ test("알림 서버가 아닌 주소는 등록할 수 없다", async () => {
   assert.ok(!validSubscription({ ...sub, auth: "AA" }));
 });
 
+// ---------------- 확정 안내 메일
+/** 지메일 역할을 하는 가짜 서버. fail 에 명령 이름과 응답을 넣으면 그 단계에서 거절한다 */
+function fakeGmail(fail = {}) {
+  const log = { mails: [], lines: [], closed: 0 };
+  const open = async (host, port) => {
+    assert.deepEqual([host, port], ["smtp.gmail.com", 465]);
+    let ctl, buf = "", data = false; const te = new TextEncoder(), say = s => { for (const part of s.match(/.{1,7}/gs)) ctl.enqueue(te.encode(part)); };   // 응답이 잘게 나뉘어 와도 읽어야 한다
+    return {
+      readable: new ReadableStream({ start(c) { ctl = c; say("220 hi\r\n"); } }), close: async () => { log.closed++; },
+      writable: new WritableStream({ write(chunk) {
+        buf += new TextDecoder().decode(chunk);
+        for (let i; (i = buf.indexOf(data ? "\r\n.\r\n" : "\r\n")) >= 0;) {
+          const line = buf.slice(0, i); buf = buf.slice(i + (data ? 5 : 2));
+          if (data) { log.mails.push(line); data = false; say(fail.BODY ?? "250 ok\r\n"); continue; }
+          log.lines.push(line); const cmd = line.split(/[ :]/)[0];
+          if (fail[cmd] === "silent") continue;
+          if (fail[cmd]) { say(fail[cmd]); continue; }
+          if (cmd === "DATA") data = true;
+          say({ EHLO: "250-a\r\n250-AUTH PLAIN\r\n250 ok\r\n", AUTH: "235 ok\r\n", DATA: "354 go\r\n", QUIT: "221 bye\r\n" }[cmd] ?? "250 ok\r\n");
+        }
+      } }),
+    };
+  };
+  return { log, mailer: mailerOf({ GMAIL_USER: " room@gmail.com ", GMAIL_APP_PASSWORD: "abcd efgh ijkl mnop" }, open) };
+}
+const words = s => s.replace(/\r\n /g, "").replace(/=\?UTF-8\?B\?(.*?)\?=/g, (_, x) => Buffer.from(x, "base64").toString());
+const parse = raw => { const [h, b] = raw.split("\r\n\r\n"); return { head: words(h), raw: h, body: Buffer.from(b, "base64").toString() }; };
+
+test("메일 설정은 주소와 앱 비밀번호가 모두 있어야 켜진다", () => {
+  assert.equal(mailerOf({}), null); assert.equal(mailerOf({ GMAIL_USER: "a@gmail.com" }), null); assert.equal(mailerOf({ GMAIL_USER: "x", GMAIL_APP_PASSWORD: "y" }), null);
+  assert.equal(fakeGmail().mailer.pass, "abcdefghijklmnop");
+});
+
+test("한글 제목이 길어도 메일 형식을 지키고 줄바꿈으로 헤더를 끼워 넣을 수 없다", () => {
+  const raw = compose({ from: "room@gmail.com", to: "a@b.co", subject: "가나다라마바사아자차카타파하 🎵 길고 긴 제목입니다\r\nBcc: x@y.zz", text: "안녕\n.\n끝" }), m = parse(raw);
+  assert.ok(raw.split("\r\n").every(l => l.length <= 78)); assert.match(m.head, /Subject: 가나다라마바사아자차카타파하 🎵 길고 긴 제목입니다 Bcc: x@y\.zz/);
+  assert.doesNotMatch(m.raw, /^Bcc/m); assert.equal(m.body, "안녕\r\n.\r\n끝");
+});
+
+test("확정하면 이메일을 적은 손님에게만 안내가 가고, 실패해도 예약은 확정된다", async () => {
+  const s = createStore(openD1(":memory:")); await s.init(); await s.saveSettings({ ...CFG, access: { roomNumber: "B1", doorPassword: "SECRET77", usageGuide: "불을 꺼주세요" } });
+  let gmail = fakeGmail(), cookie = "";
+  const call = async (path, body, over = {}) => {
+    const r = await handleApi(new Request(`https://booking.example${path}`, { headers: { "Content-Type": "application/json", Cookie: cookie }, ...(body && { method: "POST", body: JSON.stringify(body) }) }), { store: s, ip: "10.0.0.1", setupCode: CODE, mailer: gmail.mailer, ...over });
+    cookie = r.headers.get("set-cookie")?.split(";")[0] ?? cookie; return { status: r.status, body: await r.json() };
+  };
+  assert.equal((await call("/api/admin/mail", {})).status, 401); assert.equal((await call("/api/admin/reservations/1/mail", {})).status, 401);
+  await call("/api/admin/setup", { code: CODE, salt: SALT, key: KEY });
+  const book = async o => { const { body } = await call("/api/reservations", req({ date: TOMORROW, ...o })); return { ...body, id: (await all(s)).find(r => r.token === body.token)?.id }; };
+  assert.equal((await call("/api/info")).body.mail, true); assert.equal((await call("/api/info", undefined, { mailer: null })).body.mail, false);
+  for (const email of ["x", "a@b", "a b@c.co", "a@b.co\r\nRCPT TO:<z@z.zz>", "a@b.co>", "<a@b.co", "a,b@c.co", 5]) assert.equal((await call("/api/reservations", req({ date: TOMORROW, email }))).status, 400, String(email));
+
+  const a = await book({ email: "guest@example.com" }); assert.equal(gmail.log.mails.length, 0, "신청 때는 보내지 않는다");
+  assert.equal((await call(`/api/admin/reservations/${a.id}/mail`, {})).body.mail, "none", "확정 전에는 보내지 않는다");
+  assert.deepEqual((await call(`/api/admin/reservations/${a.id}/confirm`, {})).body, { mail: "sent" });
+  const m = parse(gmail.log.mails[0]);
+  assert.ok(gmail.log.lines.includes("RCPT TO:<guest@example.com>")); assert.equal(Buffer.from(gmail.log.lines[1].split(" ")[2], "base64").toString(), "\0room@gmail.com\0abcdefghijklmnop");
+  assert.match(m.head, /예약이 확정되었어요/); for (const x of ["B1", "불을 꺼주세요", `https://booking.example/r/${a.token}`, "10:00 ~ 12:00"]) assert.ok(m.body.includes(x), x);
+  assert.doesNotMatch(m.body, /SECRET77/, "출입 비밀번호는 메일에 적지 않는다"); assert.equal(gmail.log.closed, 1);
+  assert.equal((await call(`/api/admin/reservations/${a.id}/confirm`, {})).status, 409); assert.equal(gmail.log.mails.length, 1, "두 번 눌러도 한 통");
+  const v = (await call(`/api/reservations/${a.token}`)).body; assert.deepEqual([v.email, v.mailState], ["guest@example.com", "SENT"]); assert.ok(!("mailError" in v) && !("rid" in v));
+
+  const b2 = await book({ start: 13, end: 14 }); assert.equal((await call(`/api/admin/reservations/${b2.id}/confirm`, {})).body.mail, "none"); assert.equal(gmail.log.mails.length, 1);
+
+  for (const [fail, reason] of [[{ AUTH: "535 bad\r\n" }, /앱 비밀번호/], [{ RCPT: "550 no\r\n" }, /받는 주소/], [{ BODY: "552 no\r\n" }, /552/]]) {
+    gmail = fakeGmail(fail); const c = await book({ start: 15, end: 16, email: "guest@example.com" });
+    const r = (await call(`/api/admin/reservations/${c.id}/confirm`, {})).body; assert.equal(r.mail, "failed"); assert.match(r.reason, reason); assert.equal(gmail.log.closed, 1);
+    const row = (await all(s)).find(x => x.id === c.id); assert.deepEqual([row.status, row.mailState], ["CONFIRMED", "FAILED"]);
+    gmail = fakeGmail(); assert.equal((await call(`/api/admin/reservations/${c.id}/mail`, {})).body.mail, "sent", "다시 보내기");
+    await call(`/api/admin/reservations/${c.id}/cancel`, {});
+  }
+  assert.equal((await call("/api/admin/mail", {})).status, 200); assert.ok(gmail.log.lines.includes("RCPT TO:<room@gmail.com>"));
+  assert.equal((await call("/api/admin/export?after=0")).body[0].email, "guest@example.com");
+});
+
+test("메일 서버가 답하지 않으면 기다리다 포기한다", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] }); const { mailer, log } = fakeGmail({ MAIL: "silent" });
+  const p = assert.rejects(sendMail(mailer, { to: "a@b.co", subject: "x", text: "y" }), /응답하지 않아요/);
+  for (let i = 0; i < 50; i++) await new Promise(r => setImmediate(r));
+  t.mock.timers.tick(15_000); await p; assert.equal(log.closed, 1);
+});
+
+test("보관 기간이 지나면 이메일도 지운다", async () => {
+  const { s, clock, db } = await setup(); await s.create(req({ email: "a@b.co" })); await s.saveSettings({ ...CFG, privacy: { operator: "", officer: "", contact: "", retentionDays: 90 } });
+  clock.t = kstEpoch("2027-06-10", 12); assert.equal(await s.cleanup(), 1); assert.equal(count(db, "mails"), 0);
+});
+
 test("이미 쓰던 DB(구조 1)도 예약을 그대로 두고 새 구조로 바뀐다", async () => {
   const { s, db } = await setup(); await s.create(req());
-  db.raw.exec("DROP TABLE devices; UPDATE meta SET value = '1' WHERE key = 'schema'"); const salt = db.raw.prepare("SELECT value v FROM meta WHERE key = 'ipSalt'").get().v;
+  db.raw.exec("DROP TABLE devices; DROP TABLE mails; UPDATE meta SET value = '1' WHERE key = 'schema'"); const salt = db.raw.prepare("SELECT value v FROM meta WHERE key = 'ipSalt'").get().v;
   const s2 = createStore(db, { now: () => kstEpoch(DAY, 9) }); await s2.init();
   assert.equal((await s2.devices()).length, 0); assert.equal((await all(s2)).length, 1); assert.equal((await s2.settings()).bank.bankName, "테스트은행");
   assert.equal(db.raw.prepare("SELECT value v FROM meta WHERE key = 'ipSalt'").get().v, salt);

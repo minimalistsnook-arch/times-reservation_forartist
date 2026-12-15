@@ -32,4 +32,5 @@ export const dtko = ms => {
 export const won = n => `${n.toLocaleString("ko-KR")}원`;
 export const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 export const fmtPhone = d => d.length === 11 ? `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7)}` : `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}`;
+export const validEmail = s => typeof s === "string" && s.length <= 254 && /^[\w.!#$%&'*+/=?^`{|}~-]{1,64}@([A-Za-z0-9-]{1,63}\.)+[A-Za-z]{2,24}$/.test(s);
 export const validPhone = d => /^0\d{8,10}$/.test(d);

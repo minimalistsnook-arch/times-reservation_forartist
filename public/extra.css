@@ -5,6 +5,7 @@
 .push-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .alert.push-bar { margin-top: 18px; }
 .alert.push-bar span { flex: 1 1 180px; }
+.mail-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; overflow-wrap: anywhere; }
 .linkbox code { user-select: all; }
 @media (max-width: 420px) { .admin-header .container { width: calc(100% - 16px); } .admin-header a, .admin-header button { padding: 8px 7px; font-size: 13px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

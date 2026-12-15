@@ -1,5 +1,5 @@
 // 고객 화면
-import { WD, pad, wdOf, addDays, monthDays, shiftMonth, hl, dko, dtko, won, esc, fmtPhone, validPhone } from "./shared.js";
+import { WD, pad, wdOf, addDays, monthDays, shiftMonth, hl, dko, dtko, won, esc, fmtPhone, validPhone, validEmail } from "./shared.js";
 
 const PHOTOS = [
   { src: "/photos/room-01.jpg", alt: "출입문과 창문 쪽에서 본 연습실 전경", caption: "입구 쪽 전경" },
@@ -23,7 +23,7 @@ async function api(path, body) {
 }
 
 const app = document.getElementById("app");
-const emptyForm = () => ({ name: "", people: 1, phone: "", purpose: "" });
+const emptyForm = () => ({ name: "", people: 1, phone: "", email: "", purpose: "" });
 let S = null;   // 공개 설정
 const st = { month: null, days: null, date: null, day: null, sel: null, step: "pick", msg: null, form: emptyForm(), touched: false, busy: false,
   my: null, myErr: null, isNew: false, confirming: false, offset: 0, lb: null };
@@ -73,7 +73,7 @@ const free = (a, b) => st.day.slots.filter(x => x.hour >= a && x.hour < b).every
 
 function formErrors() {
   const f = st.form;
-  return { name: f.name.trim() ? "" : "이름을 입력해주세요.", phone: validPhone(f.phone.replace(/\D/g, "")) ? "" : "연락처를 정확히 입력해주세요.", purpose: f.purpose.trim() ? "" : "사용 목적을 입력해주세요." };
+  return { name: f.name.trim() ? "" : "이름을 입력해주세요.", phone: validPhone(f.phone.replace(/\D/g, "")) ? "" : "연락처를 정확히 입력해주세요.", email: !f.email.trim() || validEmail(f.email.trim()) ? "" : "이메일 주소를 확인해주세요. 비워두셔도 돼요.", purpose: f.purpose.trim() ? "" : "사용 목적을 입력해주세요." };
 }
 function clickSlot(h) {
   st.msg = null; const s = st.sel;
@@ -117,6 +117,7 @@ function vInfo(selText, hours, amount) {
   return `<div class="panel"><h2><span class="num">3</span>예약자 정보</h2><div class="alert info" style="margin-bottom:16px">${selText} · ${hours}시간 · <b>${won(amount)}</b></div>
     <div class="row2"><div class="field"><label for="f-name">이름 <span class="req">*</span></label><input id="f-name" class="input" maxlength="30" autocomplete="name" value="${esc(f.name)}" data-f="name">${er("name")}</div>
     <div class="field"><label for="f-phone">연락처 <span class="req">*</span></label><input id="f-phone" class="input" inputmode="numeric" autocomplete="tel-national" placeholder="010-1234-5678" value="${esc(f.phone)}" data-f="phone">${er("phone")}</div></div>
+    ${S.mail ? `<div class="field"><label for="f-email">이메일 <span class="muted">(선택)</span></label><input id="f-email" class="input" type="email" inputmode="email" autocomplete="email" maxlength="254" placeholder="name@example.com" value="${esc(f.email)}" data-f="email">${er("email")}<p class="muted" style="margin:6px 0 0">적어주시면 예약이 확정될 때 이용 방법을 메일로 보내드려요.</p></div>` : ""}
     <div class="field"><label>사용 인원 <span class="req">*</span> <span class="muted">(최대 ${S.maxPeople}명)</span></label><div class="people-picker"><button type="button" data-pp="-1" aria-label="인원 줄이기">−</button><output>${f.people}명</output><button type="button" data-pp="1" aria-label="인원 늘리기">+</button></div></div>
     <div class="field"><label for="f-purpose">사용 목적 <span class="req">*</span></label><div class="chips">${PURPOSES.map(p => `<button type="button" class="chip ${f.purpose === p ? "on" : ""}" data-purpose="${p}">${p}</button>`).join("")}</div>
     <textarea id="f-purpose" class="textarea" maxlength="200" placeholder="직접 입력할 수도 있어요" data-f="purpose">${esc(f.purpose)}</textarea>${er("purpose")}</div>
@@ -127,7 +128,7 @@ function vReview(hours, amount) {
   const f = st.form, sel = st.sel;
   return `<div class="panel"><h2><span class="num">4</span>예약 내용 확인</h2><dl class="summary">
     <dt>이용 날짜</dt><dd>${dko(st.date)}</dd><dt>이용 시간</dt><dd>${hl(sel.start)} ~ ${hl(sel.end)} (${hours}시간)</dd><dt>인원</dt><dd>${f.people}명</dd>
-    <dt>예약자</dt><dd>${esc(f.name)} · ${esc(f.phone)}</dd><dt>사용 목적</dt><dd>${esc(f.purpose)}</dd><dt>결제 금액</dt><dd class="total">${won(amount)}</dd></dl></div>
+    <dt>예약자</dt><dd>${esc(f.name)} · ${esc(f.phone)}</dd>${f.email.trim() ? `<dt>이메일</dt><dd style="overflow-wrap:anywhere">${esc(f.email.trim())}</dd>` : ""}<dt>사용 목적</dt><dd>${esc(f.purpose)}</dd><dt>결제 금액</dt><dd class="total">${won(amount)}</dd></dl></div>
     <div class="panel"><h2><span class="num">5</span>결제 방법</h2><div class="pay-options">
     <div class="pay-opt on"><span class="dot"></span><span><span class="t">계좌이체</span><br><span class="d">신청 즉시 최대 ${S.depositDeadlineMinutes}분 동안 시간이 확보되고, 입금 계좌를 안내해드려요.</span></span></div></div></div>
     <div class="sticky-bar"><div class="narrow"><button class="btn btn-ghost" data-step="info">이전</button><div class="sel"><b>${won(amount)}</b>${hours}시간</div><button class="btn btn-primary" data-act="submit" ${st.busy ? "disabled" : ""}>${st.busy ? "신청 중…" : "예약 신청"}</button></div></div>`;
@@ -170,7 +171,7 @@ function vMy() {
     ${stage > 0 ? `<ol class="timeline">${["신청", "입금", "입금 확인", "확정"].map((s, i) => `<li class="${i < stage ? "done" : i === stage ? "now" : ""}">${s}</li>`).join("")}</ol>` : ""}
     ${main}
     <div class="panel"><h2>예약 내용</h2><dl class="summary"><dt>이용 날짜</dt><dd>${dko(v.date)}</dd><dt>이용 시간</dt><dd>${hl(v.start)} ~ ${hl(v.end)} (${v.end - v.start}시간)</dd>
-      <dt>인원</dt><dd>${v.people}명</dd><dt>예약자</dt><dd>${esc(v.name)} · ${fmtPhone(v.phone)}</dd><dt>사용 목적</dt><dd>${esc(v.purpose)}</dd>
+      <dt>인원</dt><dd>${v.people}명</dd><dt>예약자</dt><dd>${esc(v.name)} · ${fmtPhone(v.phone)}</dd>${v.email ? `<dt>이메일</dt><dd style="overflow-wrap:anywhere">${esc(v.email)}${v.mailState === "SENT" ? ` <span class="muted">· 안내 메일 보냄</span>` : ""}</dd>` : ""}<dt>사용 목적</dt><dd>${esc(v.purpose)}</dd>
       <dt>결제</dt><dd>계좌이체 · ${won(v.amount)}</dd><dt>신청 시각</dt><dd>${dtko(v.createdAt)}</dd></dl></div>
     <div class="panel"><h2>내 예약 조회 링크</h2><p class="muted" style="margin-top:0">이 링크를 아는 사람은 예약 정보를 볼 수 있으니 다른 사람과 공유하지 마세요.</p>
       <div class="linkbox"><code>${esc(location.href)}</code><button class="btn btn-ghost btn-sm" data-copy="${esc(location.href)}">복사</button></div></div></div>` + footer();
@@ -189,10 +190,11 @@ function vPrivacy() {
   const region = /asia-southeast1/.test(S.hosting?.region) ? "싱가포르" : /^us-/.test(S.hosting?.region) ? "미국" : /^europe-west4/.test(S.hosting?.region) ? "네덜란드" : "Railway 서버가 있는 국가";
   const body = !S.privacyReady ? para("아직 준비 중이에요.") : `
     ${para(`${esc(p.operator)}(이하 ‘운영자’)은(는) 연습실 예약을 위해 받은 개인정보를 아래와 같이 처리합니다.`)}
-    ${sec("1. 처리 목적과 항목", li(["예약 접수, 입금 확인, 이용 안내와 연락: 이름, 연락처, 사용 인원, 사용 목적, 예약 날짜·시간과 금액", "과도한 신청 방지: 접속 IP 주소 (알아볼 수 없는 값으로 바꿔 횟수를 세는 데만 쓰고 이틀 안에 삭제)"]))}
-    ${sec("2. 보유 기간과 파기", li([term ? `이름, 연락처, 사용 목적은 이용일부터 ${term}이 지나면 자동으로 삭제합니다.` : "예약과 정산에 필요한 동안 보관하고, 필요가 없어지면 지체 없이 삭제합니다.", S.hosting?.name === "cloudflare" ? "삭제한 정보도 데이터베이스 복구 기록에는 최대 30일 동안 남을 수 있습니다." : "서버의 자동 백업본은 14일이 지나면 삭제합니다.", "법령에서 보존하도록 정한 기록은 그 기간 동안 보관합니다."]))}
+    ${sec("1. 처리 목적과 항목", li(["예약 접수, 입금 확인, 이용 안내와 연락: 이름, 연락처, 사용 인원, 사용 목적, 예약 날짜·시간과 금액", ...(S.mail ? ["확정 안내 메일 발송: 이메일 주소 (선택, 적은 경우에만)"] : []), "과도한 신청 방지: 접속 IP 주소 (알아볼 수 없는 값으로 바꿔 횟수를 세는 데만 쓰고 이틀 안에 삭제)"]))}
+    ${sec("2. 보유 기간과 파기", li([term ? `이름, 연락처, 이메일, 사용 목적은 이용일부터 ${term}이 지나면 자동으로 삭제합니다.` : "예약과 정산에 필요한 동안 보관하고, 필요가 없어지면 지체 없이 삭제합니다.", S.hosting?.name === "cloudflare" ? "삭제한 정보도 데이터베이스 복구 기록에는 최대 30일 동안 남을 수 있습니다." : "서버의 자동 백업본은 14일이 지나면 삭제합니다.", "법령에서 보존하도록 정한 기록은 그 기간 동안 보관합니다."]))}
     ${sec("3. 제3자 제공", para("개인정보를 제3자에게 제공하지 않습니다. 법령에 따른 요청이 있는 경우는 예외입니다."))}
-    ${host ? sec("4. 처리 위탁과 국외 보관", li([`받는 곳: ${host.to}`, `보관 국가: ${host.where(region)}`, "항목: 위 1번의 모든 항목", "시기와 방법: 예약을 신청할 때 암호화된 통신(HTTPS)으로 전송", "목적과 기간: 예약 사이트의 서버와 저장 공간 운영, 위 2번의 보유 기간 또는 서버 이용 계약이 끝날 때까지", "거부 방법: 온라인으로 신청하지 않고 아래 연락처로 문의하시면 됩니다. 거부하면 온라인 예약은 이용할 수 없습니다."])) : sec("4. 처리 위탁", para("예약 정보 처리를 외부에 위탁하지 않습니다."))}
+    ${host ? sec("4. 처리 위탁과 국외 보관", li([`받는 곳: ${host.to}`, `보관 국가: ${host.where(region)}`, "항목: 위 1번의 모든 항목", "시기와 방법: 예약을 신청할 때 암호화된 통신(HTTPS)으로 전송", "목적과 기간: 예약 사이트의 서버와 저장 공간 운영, 위 2번의 보유 기간 또는 서버 이용 계약이 끝날 때까지", "거부 방법: 온라인으로 신청하지 않고 아래 연락처로 문의하시면 됩니다. 거부하면 온라인 예약은 이용할 수 없습니다."])) : S.mail ? "" : sec("4. 처리 위탁", para("예약 정보 처리를 외부에 위탁하지 않습니다."))}
+    ${S.mail ? (host ? `<p style="margin:12px 0 6px"><b>확정 안내 메일 (이메일을 적은 경우)</b></p>` : `<h2 style="margin:22px 0 6px">4. 처리 위탁과 국외 이전</h2>`) + li(["받는 곳: Google LLC (Gmail, 미국) · https://policies.google.com/privacy", "항목: 이메일 주소, 이름, 예약 내용과 이용 안내", "시기와 방법: 예약이 확정될 때 암호화된 통신으로 전송", "목적과 기간: 안내 메일 발송, 보낸 메일함에서 삭제할 때까지", "거부 방법: 이메일 칸을 비워두시면 됩니다. 예약은 그대로 이용할 수 있습니다."]) : ""}
     ${sec("5. 이용자의 권리", para("이용자(만 14세 미만은 법정대리인)는 자신의 개인정보를 열람, 정정, 삭제하거나 처리를 멈추도록 아래 연락처로 요청할 수 있습니다."))}
     ${sec("6. 개인정보 보호책임자", para(`${esc(p.officer)} · ${esc(p.contact)}`))}
     ${sec("7. 자동 수집 장치", para("예약 손님에게는 쿠키를 사용하지 않습니다. 화면 글꼴을 불러올 때 접속 IP가 글꼴 제공 서비스(jsDelivr)에 전달됩니다."))}`;
@@ -287,7 +289,7 @@ async function submit() {
   st.busy = true; st.msg = null; render();
   const f = st.form, hours = st.sel.end - st.sel.start;
   try {
-    const r = await api("/api/reservations", { date: st.date, start: st.sel.start, end: st.sel.end, people: f.people, name: f.name, phone: f.phone, purpose: f.purpose, expected: hours * S.price });
+    const r = await api("/api/reservations", { date: st.date, start: st.sel.start, end: st.sel.end, people: f.people, name: f.name, phone: f.phone, email: f.email.trim(), purpose: f.purpose, expected: hours * S.price });
     st.busy = false; st.form = emptyForm(); st.touched = false; st.isNew = true;
     return go(`/r/${r.token}`);
   } catch (e) {

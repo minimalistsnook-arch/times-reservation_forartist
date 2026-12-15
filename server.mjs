@@ -2,7 +2,10 @@
 // 옵션: --port 3000  --data ./data  --open(브라우저 열기)  --reset-admin(관리자 비밀번호 초기화)
 // 환경변수: PORT, HOST, DATA_DIR, SETUP_CODE(없으면 실행할 때 만들어 보여줌), TRUST_PROXY=1 (HTTPS 프록시 뒤에서만),
 //           CLIENT_IP_HEADER (프록시가 손님 IP를 담아 주는 헤더, 기본 x-forwarded-for)
+//           GMAIL_USER, GMAIL_APP_PASSWORD (확정 안내 메일을 보낼 때만)
 import http from "node:http";
+import tls from "node:tls";
+import { Duplex } from "node:stream";
 import { readFile, mkdir, readdir, unlink, access } from "node:fs/promises";
 import { join, dirname, resolve, extname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,14 +13,19 @@ import { spawn } from "node:child_process";
 import { openD1 } from "./lib/d1-node.mjs";
 import { createStore, randomToken } from "./lib/store.mjs";
 import { handleApi, SECURITY } from "./lib/api.mjs";
+import { mailerOf } from "./lib/mail.mjs";
 import { kstParts, addDays } from "./public/shared.js";
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".jpg": "image/jpeg", ".png": "image/png", ".webmanifest": "application/manifest+json" };
 const STATIC = new Set(["/app.css", "/extra.css", "/app.js", "/admin.js", "/shared.js", "/sw.js", "/admin.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/badge.png", ...[1, 2, 3, 4].map(n => `/photos/room-0${n}.jpg`)]);
 
+const openTls = (host, port) => new Promise((ok, no) => {
+  const s = tls.connect({ host, port, servername: host }, () => { s.off("error", no); s.on("error", () => {}); ok({ ...Duplex.toWeb(s), close: () => s.destroy() }); }).once("error", no);
+});
+
 /** Node 요청을 웹 표준 Request/Response 로 바꿔 Workers와 같은 코드로 처리한다 */
-export function createServer(store, { trustProxy = false, ipHeader = "x-forwarded-for", setupCode, hosting = null } = {}) {
+export function createServer(store, { trustProxy = false, ipHeader = "x-forwarded-for", setupCode, hosting = null, mailer = null } = {}) {
   return http.createServer(async (req, res) => {
     try {
       const proto = trustProxy && req.headers["x-forwarded-proto"] === "https" ? "https" : "http";
@@ -26,7 +34,7 @@ export function createServer(store, { trustProxy = false, ipHeader = "x-forwarde
         const ip = (trustProxy && req.headers[ipHeader]?.split(",").at(-1).trim()) || req.socket.remoteAddress || "unknown";
         const post = req.method === "POST";
         const headers = new Headers(Object.entries(req.headers).filter(([, v]) => typeof v === "string"));
-        const r = await handleApi(new Request(url, { method: req.method, headers, ...(post && { body: req, duplex: "half" }) }), { store, ip, setupCode, hosting });
+        const r = await handleApi(new Request(url, { method: req.method, headers, ...(post && { body: req, duplex: "half" }) }), { store, ip, setupCode, hosting, mailer });
         res.writeHead(r.status, Object.fromEntries(r.headers));
         return res.end(Buffer.from(await r.arrayBuffer()));
       }
@@ -76,7 +84,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
 
   const setupCode = process.env.SETUP_CODE || randomToken(12), needsSetup = !await store.admin();
   const server = createServer(store, {
-    trustProxy: railway || process.env.TRUST_PROXY === "1", setupCode,
+    trustProxy: railway || process.env.TRUST_PROXY === "1", setupCode, mailer: mailerOf(process.env, openTls),
     ipHeader: process.env.CLIENT_IP_HEADER?.toLowerCase() ?? (railway ? "x-real-ip" : undefined),
     hosting: railway ? { name: "railway", region: process.env.RAILWAY_REPLICA_REGION ?? "" } : null,
   });

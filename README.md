@@ -21,6 +21,8 @@ DELETE FROM meta WHERE key = 'admin';
 
 **휴대폰 알림:** 관리자 화면의 **알림 켜기**를 누른 기기로 새 예약 신청과 입금 신고를 알립니다(5대까지). 알림에는 이름과 연락처를 넣지 않습니다. 받는 기기가 모르는 사람 손에 있다면 D1 콘솔에서 `DELETE FROM devices;`를 실행하면 모든 기기의 알림이 꺼집니다.
 
+**확정 안내 메일:** Worker의 **Settings > Variables and Secrets**에 `GMAIL_USER`(지메일 주소)와 `GMAIL_APP_PASSWORD`(앱 비밀번호 16자리)를 **Secret**으로 넣으면 켜집니다. 둘 중 하나라도 지우면 꺼지고 예약 화면의 이메일 칸도 사라집니다.
+
 ## 내 PC에서 켜기
 `시작하기.bat`을 더블클릭합니다. 깃허브에서 새로 받은 폴더라면 먼저 [Node.js](https://nodejs.org) 24 이상을 설치해야 합니다.
 
