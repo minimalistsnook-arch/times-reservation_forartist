@@ -424,9 +424,30 @@ test("보관 기간이 지나면 이메일도 지운다", async () => {
   clock.t = kstEpoch("2027-06-10", 12); assert.equal(await s.cleanup(), 1); assert.equal(count(db, "mails"), 0);
 });
 
+test("방문자를 한국 날짜별로 세고, 세기 전 날짜와 0명인 날을 구분한다", async () => {
+  const { s, clock } = await setup(23), stats = async () => (await s.adminList()).visits;
+  const none = await stats(); assert.deepEqual([none.since, none.today, none.week, none.total], [null, 0, 0, 0]); assert.ok(none.days.every(d => d.people === null));
+  await Promise.all([s.visit(true), s.visit(true), s.visit(false)]); clock.t += 3600e3;   // 자정이 지나면 다음 날
+  await s.visit(false); let v = await stats();
+  assert.deepEqual([v.since, v.today, v.week, v.total, v.firsts], [DAY, 1, 4, 4, 2]); assert.deepEqual(v.days.slice(-3).map(d => [d.date, d.people]), [[addDays(DAY, -1), null], [DAY, 3], [NEXT, 1]]);
+  clock.t += 8 * 86400e3; v = await stats(); assert.deepEqual([v.days.length, v.today, v.week, v.total], [14, 0, 0, 4]);
+});
+
+test("방문 요청: 로봇은 세지 않고, 한 곳에서 너무 많이 보내면 멈추고, 숫자는 관리자만 본다", async t => {
+  for (const make of Object.values(targets)) {
+    const { s, send } = await make(t); await s.init(); const total = async () => (await s.adminList()).visits.total;
+    const go = (ip, ua = "Mozilla/5.0", body = { first: true }) => send("/api/visit", { method: "POST", headers: { "Content-Type": "application/json", "User-Agent": ua }, body: JSON.stringify(body) }, ip);
+    const r = await go("10.0.0.1"); assert.equal(r.status, 200); assert.deepEqual(await r.json(), { ok: true });
+    await go("10.0.0.2", "Mozilla/5.0 (compatible; Googlebot/2.1)"); assert.equal(await total(), 1);
+    for (let i = 0; i < 65; i++) await go("10.0.0.3", "Mozilla/5.0", { first: "x" });
+    const v = (await s.adminList()).visits; assert.deepEqual([v.total, v.firsts], [61, 1]);
+    assert.equal((await send("/api/admin/list", { headers: {} }, "10.0.0.1")).status, 401); assert.ok(!("visits" in await (await send("/api/info", { headers: {} }, "10.0.0.1")).json()));
+  }
+});
+
 test("이미 쓰던 DB(구조 1)도 예약을 그대로 두고 새 구조로 바뀐다", async () => {
   const { s, db } = await setup(); await s.create(req());
-  db.raw.exec("DROP TABLE devices; DROP TABLE mails; DROP TABLE files; UPDATE meta SET value = '1' WHERE key = 'schema'"); const salt = db.raw.prepare("SELECT value v FROM meta WHERE key = 'ipSalt'").get().v;
+  db.raw.exec("DROP TABLE devices; DROP TABLE mails; DROP TABLE files; DROP TABLE visits; UPDATE meta SET value = '1' WHERE key = 'schema'"); const salt = db.raw.prepare("SELECT value v FROM meta WHERE key = 'ipSalt'").get().v;
   const s2 = createStore(db, { now: () => kstEpoch(DAY, 9) }); await s2.init();
   assert.equal((await s2.devices()).length, 0); assert.equal((await all(s2)).length, 1); assert.equal((await s2.settings()).bank.bankName, "테스트은행");
   assert.equal(db.raw.prepare("SELECT value v FROM meta WHERE key = 'ipSalt'").get().v, salt);

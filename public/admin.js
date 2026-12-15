@@ -108,8 +108,14 @@ function row(r) {
     <div class="muted">신청 ${dtko(r.createdAt)}${r.status === "PENDING_PAYMENT" ? ` · 입금 기한 ${dtko(r.hold)}` : ""}${r.reportedAt ? ` · 입금했어요 ${dtko(r.reportedAt)}` : ""}${r.cancelReason ? ` · 취소 사유: ${esc(r.cancelReason)}` : ""}</div></div>
     <div class="acts">${acts}<a class="btn btn-ghost btn-sm" href="/r/${r.token}" target="_blank" rel="noopener">고객 조회 화면 보기</a></div></div>`;
 }
+function visitPanel(v) {
+  const n = x => x.toLocaleString("ko-KR"), [, m, d] = (v.since ?? "").split("-").map(Number);
+  return `<section class="panel visits"><h2>방문자</h2><dl><div><dt>오늘</dt><dd>${n(v.today)}명</dd></div><div><dt>최근 7일</dt><dd>${n(v.week)}명</dd></div><div><dt>전체 누적</dt><dd>${n(v.total)}명</dd></div></dl>
+    <ol>${v.days.map((x, i) => { const [, a, b] = x.date.split("-").map(Number); return `<li class="${i === v.days.length - 1 ? "today" : ""}"><span>${a}/${b} ${WD[new Date(x.date).getUTCDay()]}</span><b>${x.people === null ? "–" : n(x.people)}</b></li>`; }).join("")}</ol>
+    <p class="muted">${v.since ? `${m}월 ${d}일부터 센 숫자예요. 누적 중 처음 온 사람은 ${n(v.firsts)}명이에요.` : "아직 방문자가 없어요. 지금부터 세기 시작해요."} 같은 사람이 하루에 여러 번 와도 1명으로 세고, 관리자로 로그인한 기기는 빼요.</p></section>`;
+}
 function listBody() {
-  const { rows, counts: c, notifications: n, unread, missing, limited } = st.data;
+  const { rows, counts: c, notifications: n, unread, missing, limited, visits } = st.data;
   const warn = missing.includes("bank") ? "입금 계좌가 비어 있어 아직 예약을 받을 수 없어요. 설정에서 계좌를 입력해주세요."
     : missing.includes("access") ? "방 번호나 출입 비밀번호가 비어 있어요. 확정된 고객에게 보이니 설정에서 입력해주세요."
     : missing.includes("privacy") ? "개인정보 안내가 비어 있어요. 손님에게 공개하기 전에 설정에서 입력해주세요." : "";
@@ -117,6 +123,7 @@ function listBody() {
     <div class="stat-cards"><button class="stat ${c.reported ? "hot" : ""}" data-tab="PAYMENT_REPORTED"><div class="k">입금 확인 대기</div><div class="v">${c.reported}</div></button>
       <button class="stat" data-tab="PENDING_PAYMENT"><div class="k">새 신청 · 입금 대기</div><div class="v">${c.pending}</div></button>
       <button class="stat" data-tab="CONFIRMED"><div class="k">오늘 확정 예약</div><div class="v">${c.today}</div></button></div>
+    ${visitPanel(visits)}
     ${n.length ? `<div class="noti"><div style="display:flex;justify-content:space-between;align-items:center"><b>알림 ${unread ? `<span class="badge accent">새 알림 ${unread}</span>` : ""}</b>${unread ? `<button class="btn btn-ghost btn-sm" data-act="readall">모두 읽음</button>` : ""}</div>
       <ul>${n.map(x => `<li class="${x.read ? "" : "unread"}"><time>${dtko(x.at)}</time>${esc(x.msg)}</li>`).join("")}</ul></div>` : ""}
     ${alertBox()}
@@ -189,6 +196,7 @@ function vSettings() {
 // ---------------- 동작
 const render = () => { app.innerHTML = { login: vLogin, list: vList, settings: vSettings }[st.view](); };
 async function open(view) {
+  try { localStorage.setItem("staff", "1"); } catch { /* 저장을 막아 둔 브라우저 */ }   // 이 기기는 방문자로 세지 않는다
   if (view === "settings") { [st.settings, { from: st.mailFrom }, { data: st.image }] = await Promise.all([api("settings"), api("mail"), api("image")]); st.dates = [...st.settings.closedDates]; }
   else { st.mode = {}; await loadList(); }
   st.view = view; render(); window.scrollTo(0, 0);

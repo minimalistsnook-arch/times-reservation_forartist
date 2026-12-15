@@ -195,14 +195,14 @@ function vPrivacy() {
   const region = /asia-southeast1/.test(S.hosting?.region) ? "싱가포르" : /^us-/.test(S.hosting?.region) ? "미국" : /^europe-west4/.test(S.hosting?.region) ? "네덜란드" : "Railway 서버가 있는 국가";
   const body = !S.privacyReady ? para("아직 준비 중이에요.") : `
     ${para(`${esc(p.operator)}(이하 ‘운영자’)은(는) 연습실 예약을 위해 받은 개인정보를 아래와 같이 처리합니다.`)}
-    ${sec("1. 처리 목적과 항목", li(["예약 접수, 입금 확인, 이용 안내와 연락: 이름, 연락처, 사용 인원, 사용 목적, 예약 날짜·시간과 금액", ...(S.mail ? ["확정 안내 메일 발송: 이메일 주소 (선택, 적은 경우에만)"] : []), "과도한 신청 방지: 접속 IP 주소 (알아볼 수 없는 값으로 바꿔 횟수를 세는 데만 쓰고 이틀 안에 삭제)"]))}
+    ${sec("1. 처리 목적과 항목", li(["예약 접수, 입금 확인, 이용 안내와 연락: 이름, 연락처, 사용 인원, 사용 목적, 예약 날짜·시간과 금액", ...(S.mail ? ["확정 안내 메일 발송: 이메일 주소 (선택, 적은 경우에만)"] : []), "과도한 신청과 방문자 수 부풀리기 방지: 접속 IP 주소 (알아볼 수 없는 값으로 바꿔 횟수를 세는 데만 쓰고 이틀 안에 삭제)"]))}
     ${sec("2. 보유 기간과 파기", li([term ? `이름, 연락처, 이메일, 사용 목적은 이용일부터 ${term}이 지나면 자동으로 삭제합니다.` : "예약과 정산에 필요한 동안 보관하고, 필요가 없어지면 지체 없이 삭제합니다.", S.hosting?.name === "cloudflare" ? "삭제한 정보도 데이터베이스 복구 기록에는 최대 30일 동안 남을 수 있습니다." : "서버의 자동 백업본은 14일이 지나면 삭제합니다.", "법령에서 보존하도록 정한 기록은 그 기간 동안 보관합니다."]))}
     ${sec("3. 제3자 제공", para("개인정보를 제3자에게 제공하지 않습니다. 법령에 따른 요청이 있는 경우는 예외입니다."))}
     ${host ? sec("4. 처리 위탁과 국외 보관", li([`받는 곳: ${host.to}`, `보관 국가: ${host.where(region)}`, "항목: 위 1번의 모든 항목", "시기와 방법: 예약을 신청할 때 암호화된 통신(HTTPS)으로 전송", "목적과 기간: 예약 사이트의 서버와 저장 공간 운영, 위 2번의 보유 기간 또는 서버 이용 계약이 끝날 때까지", "거부 방법: 온라인으로 신청하지 않고 아래 연락처로 문의하시면 됩니다. 거부하면 온라인 예약은 이용할 수 없습니다."])) : S.mail ? "" : sec("4. 처리 위탁", para("예약 정보 처리를 외부에 위탁하지 않습니다."))}
     ${S.mail ? (host ? `<p style="margin:12px 0 6px"><b>확정 안내 메일 (이메일을 적은 경우)</b></p>` : `<h2 style="margin:22px 0 6px">4. 처리 위탁과 국외 이전</h2>`) + li(["받는 곳: Google LLC (Gmail, 미국) · https://policies.google.com/privacy", "항목: 이메일 주소, 이름, 예약 내용과 이용 안내", "시기와 방법: 예약이 확정될 때 암호화된 통신으로 전송", "목적과 기간: 안내 메일 발송, 보낸 메일함에서 삭제할 때까지", "거부 방법: 이메일 칸을 비워두시면 됩니다. 예약은 그대로 이용할 수 있습니다."]) : ""}
     ${sec("5. 이용자의 권리", para("이용자(만 14세 미만은 법정대리인)는 자신의 개인정보를 열람, 정정, 삭제하거나 처리를 멈추도록 아래 연락처로 요청할 수 있습니다."))}
     ${sec("6. 개인정보 보호책임자", para(`${esc(p.officer)} · ${esc(p.contact)}`))}
-    ${sec("7. 자동 수집 장치", para("예약 손님에게는 쿠키를 사용하지 않습니다. 화면 글꼴을 불러올 때 접속 IP가 글꼴 제공 서비스(jsDelivr)에 전달됩니다."))}`;
+    ${sec("7. 자동 수집 장치", para("예약 손님에게는 쿠키를 사용하지 않습니다. 하루 방문자 수를 세기 위해 마지막 방문 날짜를 이용자의 브라우저에만 저장하며, 서버에는 방문자 수만 남깁니다. 브라우저의 사이트 데이터를 지우면 함께 지워집니다. 화면 글꼴을 불러올 때 접속 IP가 글꼴 제공 서비스(jsDelivr)에 전달됩니다."))}`;
   return siteHeader() + `<div class="narrow"><div class="page-title"><h1>개인정보 처리방침</h1></div><div class="panel" style="margin-top:12px">${body}</div></div>` + footer();
 }
 
@@ -369,4 +369,14 @@ document.addEventListener("input", e => {
   st.form[k] = t.value;
 });
 
-(async () => { S = await api("/api/info"); await route(); })().catch(fail);
+// 방문자 수. 이 브라우저에 마지막 방문 날짜만 적어 두고 하루에 한 번만 센다. 관리자 화면에 로그인한 적이 있는 기기는 세지 않는다
+function countVisit() {
+  try {
+    const last = localStorage.getItem("visit"), { today } = S;
+    if (last === today || localStorage.getItem("staff") || navigator.webdriver) return;
+    localStorage.setItem("visit", today);
+    api("/api/visit", { first: !last }).catch(() => {});
+  } catch { /* 저장을 막아 둔 브라우저는 세지 않는다 */ }
+}
+
+(async () => { S = await api("/api/info"); countVisit(); await route(); })().catch(fail);

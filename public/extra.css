@@ -9,6 +9,16 @@
 .guide-img { display: block; width: 100%; height: auto; margin-top: 14px; border-radius: 10px; }
 .linkbox code { user-select: all; }
 .sticky-bar + .ask-box { margin-top: 14px; }
+.visits dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 0 0 14px; }
+.visits dt { font-size: 13px; color: var(--ink-3); }
+.visits dd { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.03em; }
+.visits ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.visits li { border: 1px solid var(--line); border-radius: 8px; padding: 6px 2px; text-align: center; }
+.visits li.today { border-color: var(--accent); background: var(--accent-soft); }
+.visits li span { display: block; font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+.visits li b { font-size: 15px; }
+.visits p { margin: 12px 0 0; }
+@media (max-width: 480px) { .visits li span { font-size: 10px; letter-spacing: -0.04em; } .visits li b { font-size: 13px; } }
 .ask-box p { margin: 0 0 12px; }
 .ask-box .linkbox span { color: var(--ink-3); white-space: nowrap; }
 .ask-box .linkbox code { font-size: 15px; font-weight: 700; color: var(--ink); }
