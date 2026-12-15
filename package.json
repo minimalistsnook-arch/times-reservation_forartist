@@ -1,30 +1,15 @@
 {
-  "name": "times-reservation_forartist",
-  "version": "0.1.0",
+  "name": "practice-room-booking",
+  "version": "2.0.0",
   "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
-    "lint": "eslint",
-    "test": "node --import tsx --test tests/booking.test.ts",
-    "test:http": "node --import tsx --test tests/http-flow.test.ts",
-    "typecheck": "tsc --noEmit"
-  },
-  "dependencies": {
-    "better-sqlite3": "^13.2.0",
-    "next": "16.5.1",
-    "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "start": "node server.mjs",
+    "test": "node --test",
+    "deploy": "wrangler deploy"
   },
   "devDependencies": {
-    "@types/better-sqlite3": "^9.6.0",
-    "@types/node": "^20",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
-    "eslint": "^10",
-    "eslint-config-next": "16.5.1",
-    "tsx": "^4.23.15",
-    "typescript": "^5"
+    "wrangler": "4.173.1"
   }
 }

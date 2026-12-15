@@ -1,36 +1,36 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# 연습실 예약
 
-## Getting Started
+같은 코드가 Cloudflare Workers + D1, 내 PC, Railway에서 모두 동작합니다.
 
-First, run the development server:
+## Cloudflare에 올리기
+1. Cloudflare 대시보드의 **D1**에서 데이터베이스 `times-reservation`을 만듭니다. 위치는 **Asia-Pacific**으로 고릅니다. (나중에 바꿀 수 없고, 개인정보 안내 페이지에도 이 지역으로 적혀 있습니다)
+2. 만들어진 데이터베이스 ID를 `wrangler.jsonc`의 `database_id`에 넣고 푸시합니다. ID는 비밀번호가 아니라서 공개되어도 됩니다.
+3. **Workers & Pages > Create application**에서 이 깃허브 저장소를 연결합니다. Worker 이름은 `times-reservation`, 배포 명령은 `npx wrangler deploy`입니다. (Pages가 아니라 **Workers**입니다)
+4. Worker의 **Settings > Variables and Secrets**에 `SETUP_CODE`를 **Secret**으로 추가합니다. 12자 이상의 아무도 모르는 값이어야 하고, 깃허브에는 절대 적지 않습니다.
+5. 사이트 주소 뒤에 `/admin`을 붙여 열고, 설정 코드를 넣어 관리자 비밀번호를 정합니다.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+표는 첫 접속 때 자동으로 만들어집니다. 이후 `main`에 푸시하면 자동으로 다시 배포됩니다.
+
+**백업:** D1은 최근 7일(무료 요금제) 안의 시점으로 되돌릴 수 있습니다. 더 오래 보관하려면 관리자 화면의 **설정 > 예약 파일 받기**로 가끔 내려받으세요.
+
+**비밀번호를 잊었을 때:** D1 콘솔에서 아래를 실행한 뒤 `/admin`에서 설정 코드로 다시 정합니다. 예약은 지워지지 않습니다.
+```sql
+DELETE FROM sessions;
+DELETE FROM meta WHERE key = 'admin';
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## 내 PC에서 켜기
+`시작하기.bat`을 더블클릭합니다. 깃허브에서 새로 받은 폴더라면 먼저 [Node.js](https://nodejs.org) 24 이상을 설치해야 합니다.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- 예약 사이트 http://localhost:3000 / 관리자 http://localhost:3000/admin
+- 예약은 `data/reservations.db`에 저장됩니다. **이 파일을 지우면 예약이 사라집니다.** 하루 한 번 `data/backup`에 복사하고 14일이 지나면 지웁니다.
+- PC와 Cloudflare의 예약 데이터는 서로 별개입니다.
+- 비밀번호를 잊으면 검은 창을 닫고 `관리자비밀번호-초기화.bat`을 실행한 뒤 다시 켭니다.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Railway로 옮길 때
+`Dockerfile`을 자동으로 사용합니다. 서비스에 볼륨을 `/data`로 연결하고(없으면 예약이 사라지므로 앱이 일부러 켜지지 않습니다), 변수 `SETUP_CODE`를 넣고, 포트 3000으로 주소를 만듭니다. 서버는 한 대만 실행합니다. Cloudflare에 쌓인 예약은 자동으로 옮겨지지 않습니다.
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## 코드 구조
+- `lib/store.mjs` 예약 규칙과 저장 / `lib/api.mjs` 요청 처리 / `public/` 화면
+- `worker.mjs` Cloudflare 시작점 / `server.mjs` PC·Railway 시작점 / `lib/d1-node.mjs` PC에서 D1 흉내
+- 테스트: `node --test`

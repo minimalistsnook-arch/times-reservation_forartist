@@ -1,0 +1,7 @@
+# 손님 정보와 PC 전용 파일은 절대 올리지 않는다
+data/
+*.db
+*.db-*
+.runtime/
+*.bat
+test/

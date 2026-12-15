@@ -1,0 +1,19 @@
+{
+  // Cloudflare Workers 설정. 대시보드의 Worker 이름이 아래 name 과 같아야 한다.
+  "name": "times-reservation",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  // D1을 아시아·태평양(apac)으로 만든 뒤 그 ID를 넣는다. ID는 비밀번호가 아니라서 공개되어도 된다.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "times-reservation", "database_id": "REPLACE_WITH_D1_DATABASE_ID" }
+  ],
+  // 매일 새벽 3시 17분(한국 시간) 정리 작업
+  "triggers": { "crons": ["17 18 * * *"] },
+  "observability": { "enabled": true }
+}
